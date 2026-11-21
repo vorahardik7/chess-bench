@@ -91,7 +91,6 @@ export function getModelLogoPath(modelId: string): string | null {
     'allenai': 'ai2-color.svg',
     'z-ai': 'zai.svg',
     'qwen': 'qwen.svg',
-    'sakana': 'sakana.png',
     'meta': 'meta.svg',
     'meta-llama': 'meta.svg',
     'nvidia': 'nvidia-nemotron.svg',
@@ -124,8 +123,8 @@ const PROVIDER_LABELS: Record<string, string> = {
   'allenai': 'AllenAI',
   'z-ai': 'Z.ai',
   'qwen': 'Qwen',
-  'sakana': 'Sakana AI',
   'nvidia': 'NVIDIA',
+  'moonshotai': 'Moonshot AI',
   'bytedance-seed': 'ByteDance',
   'stepfun': 'StepFun',
 };

@@ -8,7 +8,7 @@
 | v2 | this code, results in `src/bench/results-v2/` | Lichess-style, one move per turn (below). |
 
 Runs from different versions are not comparable. Bump `HARNESS_VERSION` in
-`run-benchmark.ts` whenever anything that can change a score changes (prompt,
+`protocol.ts` whenever anything that can change a score changes (prompt,
 parsing, grading, protocol), and re-run everything you publish together.
 
 ## Build Dataset
@@ -31,19 +31,61 @@ too rare to fill every track.
 
 ## Run Benchmark
 
-1. Pick model in `src/bench/config.ts`
+1. Pick model and settings in `src/bench/config.ts`
 2. Commit any harness changes first: each run records the git commit and whether
-   the harness files had uncommitted changes (`harnessFilesDirty`).
+   the scoring files (`protocol.ts`, `prompt.ts`, `scoring.ts`, the dataset) had
+   uncommitted changes (`harnessFilesDirty`). Only those files go into `harnessHash`.
+   `config.ts`, `run-benchmark.ts` (orchestration) and `providers.ts` (API transport,
+   retries, rate limiting) can be edited without dirtying a run or blocking a resume.
 3. Run:
 
 ```bash
 OPENROUTER_API_KEY=... pnpm run bench:run
 ```
 
-For Sakana runs, set `apiProvider: "sakana"` and use `SAKANA_API_KEY`.
-
 Env fallbacks (optional): `BENCH_API_PROVIDER`, `BENCH_MODEL_ID`, `BENCH_VARIANT_ID`,
-`BENCH_API_MODEL_ID`, `BENCH_MODEL_NAME`, `BENCH_REASONING_EFFORT`.
+`BENCH_API_MODEL_ID`, `BENCH_MODEL_NAME`, `BENCH_REASONING_EFFORT`. One-off overrides
+that beat `config.ts`: `BENCH_CONCURRENCY`, `BENCH_RPM`, `BENCH_RETRIES`.
+
+### NVIDIA API catalog (free tier)
+
+`apiProvider: "nvidia"` calls `https://integrate.api.nvidia.com/v1` with
+`NVIDIA_API_KEY` (create one on build.nvidia.com). Use the model slug from the
+model's API reference, e.g. `moonshotai/kimi-k3.1-pro`.
+
+```ts
+const config = {
+  apiProvider: "nvidia",
+  modelId: "moonshotai/kimi-k3.1-pro",
+  variantId: "low",
+  modelName: "Kimi K3.1 Pro [low]",
+  reasoningEffort: "low", // sent as top-level reasoning_effort; Kimi: low | high | max
+  maxTokens: 32768,       // Kimi on NVIDIA allows up to 65536
+  concurrency: 8,
+  requestsPerMinute: 38,  // free tier is ~40/min
+};
+```
+
+- Requests are streamed (so long reasoning turns don't hit gateway timeouts) and
+  reassembled; reasoning text is saved when the endpoint returns `reasoning_content`.
+- NVIDIA's `/models` only lists ids, so efforts, output limits and temperature
+  support aren't checked up front; a bad value fails the first request (400/422 stop
+  the run). `reasoningEffort` is only sent when set.
+- The list price comes from OpenRouter's public `/models` for `pricingModelId`
+  (default: `modelId`), so the site's cost column stays comparable; billed cost is 0.
+- `providerOrder` is OpenRouter-only and ignored here.
+
+### Throughput
+
+`concurrency` is how many puzzles run in parallel; `requestsPerMinute` spaces request
+starts evenly (retries included) so a rate-limited tier never gets more than that per
+minute. With a rate limit set, the limit is the real cap: concurrency only needs to be
+high enough to keep it busy while slow requests are in flight. 429s are retried with
+`Retry-After`/backoff on their own budget, separate from `retries`.
+
+To change these mid-run, press Ctrl+C once: no new puzzles start, in-flight ones finish
+and are checkpointed (Ctrl+C again quits immediately). Edit `config.ts` and run
+`bench:run` again; it resumes where it stopped.
 
 Use `variantId` when benchmarking the same base model under different settings
 (for example `reasoningEffort: "medium"` vs `"high"`). Results are saved under
@@ -63,16 +105,18 @@ Puzzles that failed with a request error (timeout, 5xx, empty or errored provide
 response, each retried with backoff first) are retried on resume, and a run with
 request errors is not saved as final until they succeed (set
 `BENCH_FINALIZE_WITH_ERRORS=1` to save it anyway, errors scored as misses). Resuming
-is refused if the harness code, `maxTokens`, effort, model, provider routing,
-temperature or `revealTheme` changed, so one run never mixes settings.
+is refused if the scoring code, `maxTokens`, effort, model, provider, provider routing,
+temperature, `extraBody` or `revealTheme` changed, so one run never mixes settings.
+Concurrency, rate limit, retries and timeout may change between resumes.
 
 ### Cost
 
 Each run saves the model's standard per-token price from OpenRouter `/models`
 (`config.model.pricing`). The site shows cost as tokens x that price for every run, so
 runs routed to a discounted endpoint or billed through BYOK compare fairly; the amount
-actually billed stays in each turn's `usage.cost` and `summary.totalCost`. Runs without a
-saved price (e.g. Sakana) show the billed cost.
+actually billed stays in each turn's `usage.cost` and `summary.totalCost`. Runs on providers
+without pricing (NVIDIA) save the OpenRouter list price for `pricingModelId`; runs
+with no saved price show the billed cost.
 
 ### Token budget
 

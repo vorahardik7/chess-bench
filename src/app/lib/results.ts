@@ -183,7 +183,7 @@ function toAttemptView(raw: RunAttempt): PuzzleAttemptView | null {
   };
 }
 
-/** Standard per-token price saved with the run, or null if the run has none (e.g. Sakana). */
+/** Standard per-token price saved with the run, or null if the run has none (e.g. no OpenRouter price was found). */
 function listPricingOf(run: RunFile): { prompt: number; completion: number } | null {
   const pricing = run?.config?.model?.pricing;
   const prompt = pricing?.prompt;

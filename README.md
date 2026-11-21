@@ -20,21 +20,23 @@ Set your model in `src/bench/config.ts`:
 
 ```ts
 const config = {
-  apiProvider: "sakana",
-  modelId: "sakana/fugu-ultra",
-  apiModelId: "fugu-ultra",
-  modelName: "Fugu Ultra",
-  reasoningEffort: "high",
+  apiProvider: "openrouter",
+  modelId: "openai/gpt-6.2-sol",
+  variantId: "medium",
+  modelName: "GPT-6.2 Sol [medium]",
+  reasoningEffort: "medium",
+  concurrency: 10,
 };
 ```
 
 Then run:
 
 ```bash
-SAKANA_API_KEY=your_key_here pnpm run bench:run
+OPENROUTER_API_KEY=your_key_here pnpm run bench:run
 ```
 
-For OpenRouter runs, set `apiProvider: "openrouter"` and use `OPENROUTER_API_KEY`.
+For the free NVIDIA API catalog (build.nvidia.com), set `apiProvider: "nvidia"`,
+`requestsPerMinute: 38` and use `NVIDIA_API_KEY`. See [`src/bench/README.md`](src/bench/README.md).
 
 Start the UI:
 
@@ -56,7 +58,6 @@ model is asked again. A move counts if it is the solution move or gives checkmat
   else a SAN move converted with the board, else the only UCI move in the text. Blank,
   ambiguous, unreadable, illegal and truncated answers score as misses. No repair calls.
 - Interrupted runs auto-resume; requests that failed are retried before a run is saved.
-- Sakana runs leave `usage.cost` as `0`; add the billed cost manually afterward if needed.
 
 Full details: [`src/bench/README.md`](src/bench/README.md). v1 results (whole line in one
 reply) are kept at git tag `bench-v1` and are not comparable with v2.
@@ -67,4 +68,4 @@ reply) are kept at git tag `bench-v1` and are not comparable with v2.
 - Runs: `src/bench/results-v2/<model>/...benchmark.json`
 - Prompt: `src/bench/prompt.ts`; parsing and grading: `src/bench/scoring.ts`
 
-`BENCH_API_PROVIDER`, `BENCH_MODEL_ID`, `BENCH_VARIANT_ID`, `BENCH_API_MODEL_ID`, `BENCH_MODEL_NAME`, and `BENCH_REASONING_EFFORT` env vars can still be used as fallbacks for scripting.
+`BENCH_API_PROVIDER`, `BENCH_MODEL_ID`, `BENCH_VARIANT_ID`, `BENCH_API_MODEL_ID`, `BENCH_MODEL_NAME`, and `BENCH_REASONING_EFFORT` env vars can still be used as fallbacks for scripting. `BENCH_CONCURRENCY`, `BENCH_RPM` and `BENCH_RETRIES` override the config for one run.
