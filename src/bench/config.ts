@@ -110,10 +110,10 @@ export type BenchmarkConfig = {
 const config: BenchmarkConfig = {
   apiProvider: "nvidia",
   modelId: "moonshotai/kimi-k3.1-pro",
-  variantId: "low",
-  modelName: "Kimi K3.1 Pro [low]",
-  reasoningEffort: "low",
-  maxTokens: 65536,
+  variantId: "high",
+  modelName: "Kimi K3.1 Pro [high]",
+  reasoningEffort: "high",
+  maxTokens: 32768,
 
   concurrency: 8,
   requestsPerMinute: 38,

@@ -94,6 +94,7 @@ export function getModelLogoPath(modelId: string): string | null {
     'meta': 'meta.svg',
     'meta-llama': 'meta.svg',
     'nvidia': 'nvidia-nemotron.svg',
+    'moonshotai': 'moonshot.svg',
   };
   
   const logoFile = logoMap[provider];
@@ -103,7 +104,7 @@ export function getModelLogoPath(modelId: string): string | null {
 }
 
 // Single-color black logos that need tinting to stay visible on the dark theme.
-const MONOCHROME_LOGOS = new Set(['openai.svg', 'xai.svg', 'zai.svg']);
+const MONOCHROME_LOGOS = new Set(['openai.svg', 'xai.svg', 'zai.svg', 'moonshot.svg']);
 
 export function getModelLogoClass(logoPath: string): string {
   const file = logoPath.split('/').pop() ?? '';
