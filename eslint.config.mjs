@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The promo film is its own Remotion package (video/package.json).
+    "video/**",
     "src/bench/fetch-puzzles.ts",
     "src/bench/run-benchmark.ts",
   ]),

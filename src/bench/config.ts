@@ -108,16 +108,16 @@ export type BenchmarkConfig = {
 };
 
 const config: BenchmarkConfig = {
-  apiProvider: "nvidia",
-  modelId: "moonshotai/kimi-k3.1-pro",
+  apiProvider: "openrouter",
+  modelId: "openai/gpt-6.3-astra",
   variantId: "high",
-  modelName: "Kimi K3.1 Pro [high]",
+  modelName: "GPT-6.3-Astra [high]",
   reasoningEffort: "high",
   maxTokens: 32768,
-
   concurrency: 8,
-  requestsPerMinute: 38,
+  requestsPerMinute: 12,
   requestTimeoutMs: 1800000,
+  providerOrder: ["openai"],
 };
 
 export default config;

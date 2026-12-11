@@ -46,3 +46,6 @@ src/bench/data/.cache/
 
 # benchmark checkpoints (unfinished runs)
 *.in-progress.tmp
+
+# demo videos
+/video/
