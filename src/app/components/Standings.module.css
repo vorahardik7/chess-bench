@@ -1,0 +1,236 @@
+.panel {
+  font-variant-numeric: tabular-nums;
+  --table-head: #272621;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 16px 0;
+  margin-bottom: 20px;
+  border-block: 1px solid var(--border);
+}
+
+.summary > div:not(:first-child) {
+  padding-left: clamp(16px, 3vw, 48px);
+  border-left: 1px solid var(--border);
+}
+
+.summary dt {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.summary dd {
+  margin-top: 3px;
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.viewport {
+  overflow: auto;
+  max-height: max(420px, 70dvh);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+/* Explicit dimensions keep the scrollbar visible between scrolls on macOS. */
+.viewport::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+.viewport::-webkit-scrollbar-track,
+.viewport::-webkit-scrollbar-corner {
+  background: var(--surface-raised);
+}
+
+.viewport::-webkit-scrollbar-thumb {
+  background: #827c70;
+  border: 3px solid var(--surface-raised);
+  border-radius: 10px;
+}
+
+.viewport::-webkit-scrollbar-thumb:hover {
+  background: var(--text-secondary);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .viewport {
+    scrollbar-color: #827c70 var(--surface-raised);
+  }
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.table th {
+  font-weight: 500;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--table-head);
+  color: var(--text-secondary);
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.table button,
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 14px;
+}
+
+.table button {
+  width: 100%;
+  height: 44px;
+  padding: 0 6px;
+  gap: 3px;
+  justify-content: center;
+  cursor: pointer;
+  outline-offset: -3px;
+}
+
+.table button:hover,
+.table [aria-sort] button {
+  color: var(--text-primary);
+}
+
+.table th:first-child {
+  width: 1%;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+  border-right: 1px solid var(--border);
+}
+
+.table thead th:first-child {
+  z-index: 3;
+}
+
+.table th:first-child button {
+  justify-content: start;
+  padding-left: 14px;
+  gap: 9px;
+}
+
+.table tbody tr {
+  background: var(--surface);
+}
+
+.table tbody tr:hover {
+  background: #28261f;
+}
+
+.table tbody :is(th, td) {
+  background: inherit;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-block: 8px;
+}
+
+.table tbody tr:last-child > * {
+  border-bottom: none;
+}
+
+.rank {
+  flex: 0 0 26px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.identity .rank {
+  line-height: 26px;
+  border-radius: 7px;
+  font-weight: 600;
+}
+
+.identity .rank[data-medal] {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.effort {
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: rgb(255 255 255 / 5%);
+  text-transform: capitalize;
+}
+
+.score {
+  width: 1%;
+  padding-inline: 14px;
+  font-weight: 600;
+}
+
+.table th:nth-child(2) button {
+  padding-inline: 14px;
+}
+
+.heat {
+  display: block;
+  min-width: 66px;
+  margin: 0 3px;
+  padding: 7px 4px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.table td:nth-last-child(-n+2) {
+  padding-inline: 14px;
+  text-align: right;
+  color: var(--text-secondary);
+}
+
+.table th:nth-last-child(-n+2) button {
+  justify-content: end;
+  flex-direction: row-reverse;
+  padding-inline: 14px;
+}
+
+@media (max-width: 767px) {
+  .summary {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 16px;
+  }
+
+  .summary > div:nth-child(odd) {
+    padding-left: 0;
+    border: none;
+  }
+
+  .identity {
+    flex-wrap: wrap;
+    width: min(45vw, 210px);
+    gap: 3px 5px;
+    padding-inline: 6px;
+    font-size: 13px;
+    white-space: normal;
+  }
+
+  .name {
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+
+  .effort {
+    width: 100%;
+    padding: 0 0 0 54px;
+    background: none;
+  }
+
+}

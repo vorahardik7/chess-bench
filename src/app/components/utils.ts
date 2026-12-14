@@ -108,7 +108,7 @@ const MONOCHROME_LOGOS = new Set(['openai.svg', 'xai.svg', 'zai.svg', 'moonshot.
 
 export function getModelLogoClass(logoPath: string): string {
   const file = logoPath.split('/').pop() ?? '';
-  return MONOCHROME_LOGOS.has(file) ? 'model-logo-mono' : '';
+  return MONOCHROME_LOGOS.has(file) ? 'model-icon model-logo-mono' : 'model-icon';
 }
 
 // Friendly display names for model providers / labs.

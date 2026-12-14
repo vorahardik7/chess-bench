@@ -5,7 +5,6 @@ import "@lichess-org/chessground/assets/chessground.base.css";
 import "@lichess-org/chessground/assets/chessground.cburnett.css";
 import "@lichess-org/chessground/assets/chessground.brown.css";
 import { Analytics } from "@vercel/analytics/next";
-import { ViewTransition } from "react";
 import SiteHeader from "./components/SiteHeader";
 import { SITE_DESCRIPTION, SITE_NAME, getSiteUrl } from "./lib/site";
 
@@ -70,11 +69,8 @@ export default function RootLayout({
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} bg-[var(--background)] font-sans text-[var(--text-primary)] antialiased`}>
         <div className="mx-auto flex min-h-dvh w-full max-w-[1500px] flex-col px-3 pt-4 pb-6 sm:px-5 sm:pt-5 sm:pb-8 lg:px-8 xl:px-10">
-          {/* Outside the transition, so it stays put while pages crossfade beneath it. */}
           <SiteHeader />
-          <ViewTransition default="page-fade">
-            <main className="flex min-w-0 flex-1 flex-col">{children}</main>
-          </ViewTransition>
+          <main className="page-content flex min-w-0 flex-1 flex-col">{children}</main>
         </div>
         <Analytics />
       </body>

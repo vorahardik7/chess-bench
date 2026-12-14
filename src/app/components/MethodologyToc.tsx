@@ -39,9 +39,20 @@ export default function MethodologyToc({ items }: { items: TocItem[] }) {
   }, [items]);
 
   return (
-    <nav aria-label="On this page" className="sticky top-8">
-      <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-tertiary)]">On this page</p>
-      <ol className="relative space-y-0.5 border-l border-[var(--border-subtle)]">
+    <nav aria-label="On this page" className="sticky top-8 py-2 lg:py-0">
+      <select
+        aria-label="Jump to section"
+        value={active}
+        onChange={event => {
+          setActive(event.target.value);
+          window.location.hash = event.target.value;
+        }}
+        className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm lg:hidden"
+      >
+        {items.map(item => <option key={item.id} value={item.id}>{item.index} · {item.title}</option>)}
+      </select>
+      <p className="mb-3 hidden px-3 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-tertiary)] lg:block">On this page</p>
+      <ol className="hidden space-y-1 lg:block">
         {items.map((item) => {
           const current = item.id === active;
           return (
@@ -50,14 +61,14 @@ export default function MethodologyToc({ items }: { items: TocItem[] }) {
                 href={`#${item.id}`}
                 onClick={() => setActive(item.id)}
                 aria-current={current ? 'location' : undefined}
-                className={`-ml-px flex items-baseline gap-2.5 border-l py-1.5 pl-3.5 text-[13px] transition-colors ${
+                className={`flex items-baseline gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   current
-                    ? 'border-[var(--accent)] text-[var(--text-primary)]'
-                    : 'border-transparent text-[var(--text-tertiary)] hover:border-[var(--border-strong)] hover:text-[var(--text-secondary)]'
+                    ? 'bg-[var(--accent-light)] text-[var(--accent-strong)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <span
-                  className={`font-mono text-[10.5px] tabular-nums ${current ? 'text-[var(--accent)]' : 'text-[var(--text-tertiary)]'}`}
+                  className={`font-mono text-xs tabular-nums ${current ? 'text-[var(--accent)]' : 'text-[var(--text-tertiary)]'}`}
                 >
                   {item.index}
                 </span>

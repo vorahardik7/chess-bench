@@ -109,15 +109,15 @@ export type BenchmarkConfig = {
 
 const config: BenchmarkConfig = {
   apiProvider: "openrouter",
-  modelId: "openai/gpt-6.3-astra",
+  modelId: "google/gemini-4-neon",
   variantId: "high",
-  modelName: "GPT-6.3-Astra [high]",
+  modelName: "Gemini 4 Neon [high]",
   reasoningEffort: "high",
   maxTokens: 32768,
   concurrency: 8,
   requestsPerMinute: 12,
   requestTimeoutMs: 1800000,
-  providerOrder: ["openai"],
+  providerOrder: ["google-ai-studio"],
 };
 
 export default config;

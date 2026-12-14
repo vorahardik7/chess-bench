@@ -5,7 +5,8 @@ import { useState, useMemo } from 'react';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 import { getModelLogoPath, getModelLogoClass } from './utils';
 import ModelFilterDropdown from './ModelFilterDropdown';
-import { countBaseModels } from '../lib/models';
+import { countBaseModels, parseModelFamily } from '../lib/models';
+import styles from './Standings.module.css';
 import type { ExplorerResults } from '../lib/results.types';
 
 type BenchModel = {
@@ -18,10 +19,9 @@ type BenchModel = {
 const RANK_COLORS = ['var(--accent)', 'var(--rank-2)', 'var(--rank-3)'];
 
 function trackCellStyle(value: number) {
-  const pct = 4 + (Math.max(0, Math.min(100, value)) / 100) * 26;
+  const pct = 4 + 32 * (value / 100) ** 4;
   return {
-    background: `color-mix(in srgb, var(--accent) ${pct.toFixed(1)}%, transparent)`,
-    color: value >= 60 ? 'var(--text-primary)' : 'var(--text-secondary)',
+    background: `color-mix(in srgb, var(--success) ${pct}%, transparent)`,
   };
 }
 
@@ -29,14 +29,7 @@ type SortDir = 'asc' | 'desc';
 type SortKey = string;
 
 function SortIcon({ active, dir }: { active: boolean; dir: SortDir }) {
-  if (!active) {
-    return (
-      <div className="flex flex-col leading-none opacity-30">
-        <ChevronUp className="w-3 h-3 -mb-1" />
-        <ChevronDown className="w-3 h-3" />
-      </div>
-    );
-  }
+  if (!active) return <ChevronDown className="size-3.5 opacity-0 group-hover:opacity-60 group-focus-visible:opacity-60" />;
   return dir === 'asc' ? (
     <ChevronUp className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
   ) : (
@@ -178,7 +171,7 @@ export default function BenchmarksTab({
         default:
           if (sortKey.startsWith('track:')) {
             const track = sortKey.slice('track:'.length);
-            return m.breakdown?.[track] ?? 0;
+            return m.breakdown?.[track] ?? (sortDir === 'asc' ? Infinity : -Infinity);
           }
           return 0;
       }
@@ -226,250 +219,155 @@ export default function BenchmarksTab({
       return;
     }
     setSortKey(key);
-    if (key === 'name') {
+    if (key === 'name' || key === 'totalCost' || key === 'totalTokens') {
       setSortDir('asc');
     } else {
       setSortDir('desc');
     }
   };
 
-  return (
-    <div className="flex flex-col gap-6">
-      <section
-        id="benchmarks"
-        className="rounded-xl p-4 sm:p-5 scroll-mt-8"
-        style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-        }}
-      >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-5">
-          <div>
-            <h2 className="text-xl font-semibold leading-tight tracking-[-0.02em]" style={{ color: 'var(--text-primary)' }}>
-              Standings
-            </h2>
-            <div className="mt-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-              Every model run, ranked by puzzles solved
-            </div>
-          </div>
+  const columns = [
+    { key: 'name', label: 'Model', title: 'Sort by model name' },
+    { key: 'score', label: 'Accuracy', title: 'Share of puzzles solved' },
+    ...trackIds.map(id => ({ key: trackSortKey(id), label: trackLabel(id), title: trackDescription(id) })),
+    { key: 'totalCost', label: 'Cost', title: 'Total run cost in USD' },
+    { key: 'totalTokens', label: 'Tokens', title: 'Total prompt and completion tokens' },
+  ];
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[160px] sm:flex-none sm:min-w-[220px]">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
-                style={{ color: 'var(--text-secondary)' }}
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search models..."
-                aria-label="Search models"
-                className="h-9 w-full rounded-lg pl-9 pr-3 text-[13px] transition-colors placeholder:text-[var(--text-secondary)] hover:border-[var(--text-tertiary)] focus:border-[var(--accent-border)] focus:outline-none"
-                style={{
-                  background: 'var(--surface-raised)',
-                  border: '1px solid var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-            </div>
-            <ModelFilterDropdown
-              selected={selectedModels}
-              options={modelFilterOptions}
-              onChange={setSelectedModels}
-              totalCount={models.length}
-              label="Filter models"
+  return (
+    <section id="benchmarks" className={`chart-card scroll-mt-8 ${styles.panel}`}>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2>Model standings</h2>
+          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+            {selectedBaseModelCount} {selectedBaseModelCount === 1 ? 'model' : 'models'} · {leaderboardModels.length} of {models.length} runs
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[160px] sm:flex-none sm:min-w-[220px]">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
+              style={{ color: 'var(--text-secondary)' }}
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search models..."
+              aria-label="Search models"
+              className="h-9 w-full rounded-lg pl-9 pr-3 text-[13px] transition-colors placeholder:text-[var(--text-secondary)] hover:border-[var(--text-tertiary)] focus:border-[var(--accent-border)] focus:outline-none"
+              style={{
+                background: 'var(--surface-raised)',
+                border: '1px solid var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
             />
           </div>
+          <ModelFilterDropdown
+            selected={selectedModels}
+            options={modelFilterOptions}
+            onChange={setSelectedModels}
+            totalCount={models.length}
+            label="Filter models"
+          />
         </div>
+      </div>
 
-        <div className="w-full">
-          {leaderboardModels.length === 0 ? (
-            <div className="h-[320px] flex items-center justify-center text-sm" style={{ color: 'var(--text-tertiary)' }}>
-              No models match this search or filter.
-            </div>
-          ) : (
-            <div className="rounded-lg overflow-hidden" style={{ border: '1px solid var(--border)' }}>
-              <div className="flex items-center justify-between gap-4 px-4 py-2.5" style={{ borderBottom: '1px solid var(--border)', background: 'var(--background)' }}>
-                <div className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
-                  <span style={{ color: 'var(--text-primary)' }} className="font-semibold">{selectedBaseModelCount}</span>{' '}
-                  {selectedBaseModelCount === 1 ? 'model' : 'models'}
-                  <span className="mx-1.5 opacity-50">·</span>
-                  <span style={{ color: 'var(--text-primary)' }} className="font-semibold">{leaderboardModels.length}</span>{' '}
-                  {leaderboardModels.length === 1 ? 'run' : 'runs'}
-                </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className="inline-flex items-baseline gap-1.5 px-1 text-[11px] font-medium uppercase tracking-wider"
-                    style={{ color: 'var(--text-tertiary)' }}
-                  >
-                    Total cost
-                    <span className="font-mono text-[13px] font-semibold normal-case tracking-normal" style={{ color: 'var(--text-primary)' }}>
-                      ${selectedCostTotals.totalCost.toFixed(2)}
-                    </span>
-                  </span>
-                  <span
-                    className="hidden sm:inline-flex items-baseline gap-1.5 border-l border-[var(--border)] pl-3 pr-1 text-[11px] font-medium uppercase tracking-wider"
-                    style={{ color: 'var(--text-tertiary)' }}
-                  >
-                    Total tokens
-                    <span className="font-mono text-[13px] font-semibold normal-case tracking-normal" style={{ color: 'var(--text-primary)' }}>
-                      {selectedCostTotals.totalTokens.toLocaleString()}
-                    </span>
-                  </span>
-                </div>
+      <div className="mt-5">
+        {leaderboardModels.length === 0 ? (
+          <div className="flex h-64 flex-col items-center justify-center gap-3 text-sm text-[var(--text-secondary)]">
+            No models match this search or filter.
+            <button type="button" className="text-[var(--accent)]" onClick={() => {
+              setSearchQuery('');
+              setSelectedModels(new Set(models.map(model => model.id)));
+            }}>Show all runs</button>
+          </div>
+        ) : (
+          <>
+            <dl className={styles.summary}>
+              <div>
+                <dt>Best accuracy</dt>
+                <dd className="text-[var(--accent-strong)]">{modelsByScore[0].score.toFixed(1)}%</dd>
               </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse">
-                  <thead>
-                    <tr className="text-[12.5px] uppercase tracking-[0.06em] [&_th]:py-3 [&_button:hover]:text-[var(--text-primary)]" style={{ color: 'var(--text-secondary)', background: 'var(--surface-raised)', borderBottom: '1px solid var(--border)' }}>
-                      <th scope="col" className="px-3 sm:px-4 py-2.5 text-left font-semibold w-[44px] sm:w-[60px]">#</th>
-                      <th scope="col" aria-sort={ariaSort('name')} className="px-4 py-2.5 text-left font-semibold">
-                        <button
-                          type="button"
-                          onClick={() => toggleSort('name')}
-                          className="inline-flex items-center gap-2 transition-colors"
-                        >
-                          Model
-                          <SortIcon active={sortKey === 'name'} dir={sortDir} />
+              <div>
+                <dt>Average accuracy</dt>
+                <dd>{(modelsByScore.reduce((sum, m) => sum + m.score, 0) / modelsByScore.length).toFixed(1)}%</dd>
+              </div>
+              <div>
+                <dt>Total cost</dt>
+                <dd>${selectedCostTotals.totalCost.toFixed(2)}</dd>
+              </div>
+              <div>
+                <dt>Total tokens</dt>
+                <dd>{selectedCostTotals.totalTokens.toLocaleString()}</dd>
+              </div>
+            </dl>
+            <div className={styles.viewport} role="region" aria-label="Model standings" tabIndex={0}>
+              <table className={styles.table}>
+                <caption className="sr-only">Global accuracy ranks, tactic accuracy and usage by model run</caption>
+                <thead>
+                  <tr>
+                    {columns.map(({ key, label, title }) => (
+                      <th key={key} scope="col" aria-sort={ariaSort(key)}>
+                        <button type="button" title={title} className="group" onClick={() => toggleSort(key)}>
+                          {key === 'name' && <span className={styles.rank} aria-hidden="true">#</span>}
+                          {label}
+                          <SortIcon active={sortKey === key} dir={sortDir} />
                         </button>
                       </th>
-                      <th scope="col" aria-sort={ariaSort('score')} className="px-4 py-2.5 pr-6 text-right font-semibold">
-                        <button
-                          type="button"
-                          onClick={() => toggleSort('score')}
-                          className="inline-flex flex-row-reverse items-center gap-1.5 transition-colors"
-                        >
-                          Accuracy
-                          <SortIcon active={sortKey === 'score'} dir={sortDir} />
-                        </button>
-                      </th>
-                      {trackIds.map((trackId) => (
-                        <th key={trackId} scope="col" aria-sort={ariaSort(trackSortKey(trackId))} className="w-[92px] px-2 py-2.5 text-center font-semibold hidden md:table-cell whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => toggleSort(trackSortKey(trackId))}
-                            className="relative inline-flex items-center transition-colors"
-                            title={`${trackLabel(trackId)}: ${trackDescription(trackId)}`}
-                          >
-                            {trackLabel(trackId)}
-                            <span className="absolute top-1/2 -right-4 -translate-y-1/2">
-                              <SortIcon active={sortKey === trackSortKey(trackId)} dir={sortDir} />
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {leaderboardModels.map(model => {
+                    const cost = costByModel.get(model.id);
+                    const rank = rankById.get(model.id)!;
+                    const logo = getModelLogoPath(model.id);
+                    const { name, effort } = parseModelFamily(model);
+                    return (
+                      <tr key={model.id}>
+                        <th scope="row">
+                          <div className={styles.identity}>
+                            <span className={styles.rank} data-medal={rank <= 3 || undefined} style={{ color: RANK_COLORS[rank - 1] }}>
+                              <span className="sr-only">Overall rank </span>{rank}
                             </span>
-                          </button>
+                            {logo && <Image src={logo} alt="" width={18} height={18} unoptimized className={`size-[18px] ${getModelLogoClass(logo)}`} />}
+                            <span className={styles.name}>{name}</span>
+                            {effort && <span className={styles.effort}>{effort}</span>}
+                          </div>
                         </th>
-                      ))}
-                      <th scope="col" aria-sort={ariaSort('totalCost')} className="w-[120px] pl-6 pr-4 py-2.5 text-right font-semibold hidden lg:table-cell whitespace-nowrap" style={{ background: 'var(--column-highlight)' }}>
-                        <button
-                          type="button"
-                          onClick={() => toggleSort('totalCost')}
-                          className="inline-flex flex-row-reverse items-center gap-1.5 transition-colors"
-                        >
-                          Total Cost
-                          <SortIcon active={sortKey === 'totalCost'} dir={sortDir} />
-                        </button>
-                      </th>
-                      <th scope="col" aria-sort={ariaSort('totalTokens')} className="w-[136px] px-4 py-2.5 text-right font-semibold hidden lg:table-cell whitespace-nowrap" style={{ background: 'var(--column-highlight)' }}>
-                        <button
-                          type="button"
-                          onClick={() => toggleSort('totalTokens')}
-                          className="inline-flex flex-row-reverse items-center gap-1.5 transition-colors"
-                        >
-                          Total Tokens
-                          <SortIcon active={sortKey === 'totalTokens'} dir={sortDir} />
-                        </button>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {leaderboardModels.map((model) => {
-                      const modelCost = costByModel.get(model.id);
-                      const rank = rankById.get(model.id) ?? 0;
-                      const rankColor = RANK_COLORS[rank - 1] ?? 'var(--text-tertiary)';
-                      const logoPath = getModelLogoPath(model.id);
-                      return (
-                        <tr
-                          key={model.id}
-                          className="transition-colors even:bg-[var(--row-alt)] hover:bg-[var(--row-hover)]"
-                          style={{ borderTop: '1px solid var(--border-subtle)' }}
-                        >
-                          <td className="px-3 sm:px-4 py-3">
-                            <div className="font-mono text-sm font-semibold tabular-nums" style={{ color: rankColor }}>
-                              {String(rank).padStart(2, '0')}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-2.5">
-                              {logoPath && (
-                                <Image
-                                  src={logoPath}
-                                  alt=""
-                                  width={16}
-                                  height={16}
-                                  className={`h-4 w-4 flex-shrink-0 ${getModelLogoClass(logoPath)}`}
-                                  unoptimized
-                                />
-                              )}
-                              <div className="min-w-0">
-                                <div className="text-sm font-medium break-words sm:truncate sm:max-w-[420px]" style={{ color: 'var(--text-primary)' }}>
-                                  {model.name}
-                                </div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 pr-6 text-right">
-                            <div className="flex items-center justify-end gap-3">
-                              <div className="hidden sm:block h-1 w-16 overflow-hidden rounded-full" style={{ background: 'var(--border)' }}>
-                                <div
-                                  className="h-full rounded-full"
-                                  style={{
-                                    width: `${Math.max(0, Math.min(100, model.score))}%`,
-                                    background: rank === 1 ? 'var(--accent-strong)' : 'var(--accent)',
-                                  }}
-                                />
-                              </div>
-                              <span className="w-14 text-right font-mono text-sm font-semibold tabular-nums" style={{ color: rank <= 3 ? 'var(--accent)' : 'var(--text-primary)' }}>
-                                {model.score.toFixed(1)}%
-                              </span>
-                            </div>
-                          </td>
-                          {trackIds.map((trackId) => {
-                            const value = model.breakdown?.[trackId] ?? 0;
-                            return (
-                              <td key={trackId} className="px-2 py-3 text-center hidden md:table-cell">
-                                <span
-                                  className="inline-block w-[3.25rem] rounded py-0.5 text-center font-mono text-xs tabular-nums"
-                                  style={trackCellStyle(value)}
-                                  title={`${trackLabel(trackId)}: ${value}% solved`}
-                                >
-                                  {value.toFixed(1)}
+                        <td className={styles.score}>{model.score.toFixed(1)}%</td>
+                        {trackIds.map(id => {
+                          const value = model.breakdown?.[id];
+                          return (
+                            <td key={id}>
+                              {value == null ? '—' : (
+                                <span className={styles.heat} style={trackCellStyle(value)}>
+                                  {value.toFixed(1)}%
                                 </span>
-                              </td>
-                            );
-                          })}
-                          <td className="pl-6 pr-4 py-3 text-right font-mono text-[13px] tabular-nums hidden lg:table-cell" style={{ background: 'var(--column-highlight)', color: 'var(--text-secondary)' }}>
-                            {typeof modelCost?.totalCost === 'number' ? `$${modelCost.totalCost.toFixed(2)}` : '—'}
-                          </td>
-                          <td className="px-4 py-3 text-right font-mono text-[13px] tabular-nums hidden lg:table-cell" style={{ background: 'var(--column-highlight)', color: 'var(--text-secondary)' }}>
-                            {typeof modelCost?.totalCompletionTokens === 'number' && typeof modelCost?.totalPromptTokens === 'number'
-                              ? (modelCost.totalPromptTokens + modelCost.totalCompletionTokens).toLocaleString()
-                              : '—'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                              )}
+                            </td>
+                          );
+                        })}
+                        <td>{typeof cost?.totalCost === 'number' ? `$${cost.totalCost.toFixed(2)}` : '—'}</td>
+                        <td>
+                          {typeof cost?.totalCompletionTokens === 'number' && typeof cost.totalPromptTokens === 'number'
+                            ? (cost.totalPromptTokens + cost.totalCompletionTokens).toLocaleString()
+                            : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          )}
-        </div>
-
-        <div className="mt-3 text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
-          Accuracy is the share of puzzles solved, judged move by move as on Lichess. Tactic columns show the percent solved, shaded by score.
-        </div>
-      </section>
-    </div>
+            <p className="mt-4 text-[13px] text-[var(--text-secondary)]">
+              Ranks reflect overall accuracy across all runs. Brighter green means more puzzles solved within a tactic.
+            </p>
+          </>
+        )}
+      </div>
+    </section>
   );
 }

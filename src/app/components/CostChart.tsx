@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { getModelLogoClass, getModelLogoPath } from './utils';
 import { parseModelFamily } from '../lib/models';
@@ -37,17 +38,13 @@ type ValueFamily = {
   name: string;
   logoPath: string | null;
   points: ValuePoint[];
-  best: number;
+  best: ValuePoint;
   color: string;
 };
 
 type CostScale = 'log' | 'linear';
 
 const DEFAULT_VALUE_FAMILIES = 8;
-const LABEL_GAP = 32;
-const LABEL_COLUMN = 256;
-const SIDE_LEGEND_MIN_WIDTH = 760;
-
 // Each lab keeps one hue; its families step through lightness and a small hue drift so lines stay distinct.
 // `neutral` labs (monochrome brands) get a lightness lift so they read as near-white on the dark surface.
 const LAB_HUES: Record<string, { hue: number; chroma: number; neutral?: boolean }> = {
@@ -167,7 +164,7 @@ const METRICS: Record<
 > = {
   cost: {
     label: 'Cost',
-    axis: 'Total run cost (USD',
+    axis: 'Run cost ($)',
     value: (m) => m.totalCost,
     tick: formatCost,
     exact: (v) => `$${v.toFixed(2)}`,
@@ -175,7 +172,7 @@ const METRICS: Record<
   },
   time: {
     label: 'Time',
-    axis: 'Average time per puzzle (all turns',
+    axis: 'Average time per puzzle',
     value: (m) => m.avgLatencyMs / 1000,
     tick: formatSeconds,
     exact: formatSecondsExact,
@@ -183,7 +180,7 @@ const METRICS: Record<
   },
   tokens: {
     label: 'Tokens',
-    axis: 'Average output tokens per puzzle (reasoning included',
+    axis: 'Output tokens per puzzle',
     value: (m) => m.avgCompletionTokens,
     tick: formatTokens,
     exact: formatTokensExact,
@@ -204,26 +201,6 @@ function AxisTag({ x, y, text, color, anchor }: { x: number; y: number; text: st
       </text>
     </g>
   );
-}
-
-// Push overlapping labels apart while keeping each as close to its line end as possible.
-function spreadLabels<T extends { y: number }>(items: T[], top: number, bottom: number): T[] {
-  const sorted = [...items].sort((a, b) => a.y - b.y).map((item) => ({ ...item }));
-  const count = sorted.length;
-  if (count === 0) return sorted;
-  const gap = count > 1 ? Math.min(LABEL_GAP, Math.max(22, (bottom - top) / (count - 1))) : LABEL_GAP;
-  for (let i = 1; i < count; i += 1) {
-    sorted[i].y = Math.max(sorted[i].y, sorted[i - 1].y + gap);
-  }
-  const last = count - 1;
-  sorted[last].y = Math.min(sorted[last].y, bottom);
-  for (let i = last - 1; i >= 0; i -= 1) {
-    sorted[i].y = Math.min(sorted[i].y, sorted[i + 1].y - gap);
-  }
-  for (let i = 0; i < count; i += 1) {
-    sorted[i].y = Math.max(sorted[i].y, i === 0 ? top : sorted[i - 1].y + gap);
-  }
-  return sorted;
 }
 
 function useElementSize<T extends HTMLElement>() {
@@ -261,7 +238,7 @@ function ChartControls({
         type="button"
         onClick={() => onPareto(!showPareto)}
         aria-pressed={showPareto}
-        className="inline-flex h-8 items-center gap-2 rounded-lg border px-3 text-[12.5px] font-medium transition-colors hover:text-[var(--text-primary)]"
+        className="inline-flex h-8 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors hover:text-[var(--text-primary)]"
         style={{
           background: showPareto ? 'var(--accent-light)' : 'var(--surface-raised)',
           borderColor: showPareto ? 'var(--accent-border)' : 'var(--border)',
@@ -275,7 +252,7 @@ function ChartControls({
       </button>
       <div
         role="group"
-        aria-label="Cost axis scale"
+        aria-label="Horizontal axis scale"
         className="inline-flex h-8 items-center rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-0.5"
       >
         {(['linear', 'log'] as const).map((option) => (
@@ -284,7 +261,7 @@ function ChartControls({
             type="button"
             onClick={() => onScale(option)}
             aria-pressed={scale === option}
-            className="h-full rounded-md px-3 text-[12.5px] font-medium capitalize transition-colors"
+            className="h-full rounded-md px-3 text-[13px] font-medium capitalize transition-colors"
             style={{
               background: scale === option ? 'var(--surface)' : 'transparent',
               color: scale === option ? 'var(--text-primary)' : 'var(--text-tertiary)',
@@ -314,7 +291,7 @@ function MetricSwitch({ metric, onMetric }: { metric: ValueMetric; onMetric: (v:
             type="button"
             onClick={() => onMetric(option)}
             aria-pressed={metric === option}
-            className="h-full rounded-md px-3 text-[12.5px] font-medium transition-colors hover:text-[var(--text-primary)]"
+            className="h-full rounded-md px-3 text-[13px] font-medium transition-colors hover:text-[var(--text-primary)]"
             style={{
               background: metric === option ? 'var(--accent-light)' : 'transparent',
               color: metric === option ? 'var(--accent)' : 'var(--text-tertiary)',
@@ -333,7 +310,8 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
   const [metric, setMetric] = useState<ValueMetric>('cost');
   const config = METRICS[metric];
   const [scale, setScale] = useState<CostScale>('log');
-  const [showPareto, setShowPareto] = useState(false);
+  const [showPareto, setShowPareto] = useState(true);
+  const [bestOnly, setBestOnly] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const [hoverPointId, setHoverPointId] = useState<string | null>(null);
@@ -364,14 +342,16 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
         provider: meta.provider,
         logoPath: getModelLogoPath(point.id),
         points: [],
-        best: 0,
+        best: point,
         color: '',
       };
       family.points.push(point);
-      family.best = Math.max(family.best, point.score);
+      if (point.score > family.best.score || (point.score === family.best.score && point.x < family.best.x)) {
+        family.best = point;
+      }
       byFamily.set(point.familyKey, family);
     }
-    const families = [...byFamily.values()].sort((a, b) => b.best - a.best);
+    const families = [...byFamily.values()].sort((a, b) => b.best.score - a.best.score);
     const shadeByLab = new Map<string, number>();
     for (const family of families) {
       family.points.sort((a, b) => a.x - b.x);
@@ -388,8 +368,7 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
     const linearTicks = linearCostTicks(maxCost * 1.05);
     const lo = scores.length ? Math.min(...scores) : 0;
     const hi = scores.length ? Math.max(...scores) : 100;
-    const span = hi - lo;
-    const yStep = span > 65 ? 20 : span > 30 ? 10 : 5;
+    const yStep = 5;
     const yMin = Math.max(0, Math.floor((lo - 2) / yStep) * yStep);
     const yMax = Math.min(100, Math.ceil((hi + 2) / yStep) * yStep);
 
@@ -398,7 +377,7 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
       families,
       familiesByKey: new Map(families.map((f) => [f.key, f])),
       pointsById: new Map(points.map((p) => [p.id, p])),
-      frontier: paretoFrontier(points),
+      bestPoints: families.map(family => family.best),
       xDomain: scale === 'log' ? logDomain : ([0, linearTicks[linearTicks.length - 1]] as [number, number]),
       xTicks: scale === 'log' ? logCostTicks(logDomain[0], logDomain[1]) : linearTicks,
       yDomain: [yMin, yMax] as [number, number],
@@ -406,11 +385,14 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
     };
   }, [models, scale, metric]);
 
+  // Keep axes and frontier stable while previewing extra efforts.
+  const frontier = useMemo(() => paretoFrontier(bestOnly ? data.bestPoints : data.points), [bestOnly, data]);
+  const highlighted = new Set(showPareto ? frontier : []);
+
   // A pinned family that was filtered out shouldn't keep the rest dimmed.
   const pinnedKey = pinned && data.familiesByKey.has(pinned) ? pinned : null;
-  const activeKey = hovered ?? pinnedKey;
-  const sideLegend = size.width >= SIDE_LEGEND_MIN_WIDTH;
-  const margin = { top: 20, right: sideLegend ? LABEL_COLUMN : 18, bottom: 72, left: 56 };
+  const activeKey = hovered && data.familiesByKey.has(hovered) ? hovered : pinnedKey;
+  const margin = { top: 24, right: 28, bottom: 64, left: 56 };
   const plot = {
     x: margin.left,
     y: margin.top,
@@ -461,21 +443,12 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
   const hoverPoint = hoverPointId ? data.pointsById.get(hoverPointId) : undefined;
   const hoverFamily = hoverPoint ? data.familiesByKey.get(hoverPoint.familyKey) : undefined;
   // Draw the active family last so it sits above the others.
-  const ordered = activeKey
+  const orderedFamilies = activeKey
     ? [...data.families.filter((f) => f.key !== activeKey), ...data.families.filter((f) => f.key === activeKey)]
     : data.families;
-
-  const labels = sideLegend
-    ? spreadLabels(
-        data.families.map((family) => {
-          const end = family.points[family.points.length - 1];
-          return { family, x: xScale(end.x), anchorY: yScale(end.score), y: yScale(end.score) };
-        }),
-        plot.y + 13,
-        plot.y + plot.h - 13
-      )
-    : [];
-  const labelX = plot.x + plot.w + 28;
+  const ordered = orderedFamilies.map(family =>
+    bestOnly && family.key !== activeKey ? { ...family, points: [family.best] } : family
+  );
 
   const missingCount = models.length - data.points.length;
 
@@ -501,256 +474,232 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
         <MetricSwitch metric={metric} onMetric={setMetric} />
+        <div role="group" aria-label="Runs shown" className="inline-flex h-8 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-0.5">
+          {['All runs', 'Best per model'].map((label, index) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={bestOnly === (index === 1)}
+              onClick={() => setBestOnly(index === 1)}
+              className="rounded-md px-3 text-[13px] font-medium text-[var(--text-secondary)] aria-pressed:bg-[var(--surface)] aria-pressed:text-[var(--text-primary)] aria-pressed:ring-1 aria-pressed:ring-[var(--border)]"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <ChartControls showPareto={showPareto} onPareto={setShowPareto} scale={scale} onScale={setScale} />
       </div>
 
-      <div ref={wrapRef} className="value-chart relative h-[clamp(390px,calc(100dvh-21rem),560px)] w-full select-none" onPointerLeave={clearHover}>
-        {plot.w > 40 && plot.h > 40 && (
-          <svg
-            width={size.width}
-            height={size.height}
-            className="block touch-manipulation"
-            role="img"
-            aria-label={`Accuracy against ${config.axis.split(' (')[0].toLowerCase()} for ${data.families.length} model families`}
-            onPointerMove={onPointerMove}
-            onPointerDown={onPointerMove}
-            onClick={(e) => togglePin((e.target as Element).closest('[data-family]')?.getAttribute('data-family') ?? null)}
-          >
-            {/* Y grid + labels */}
-            {data.yTicks.map((t) => (
-              <g key={`y${t}`}>
-                <line x1={plot.x} x2={plot.x + plot.w} y1={yScale(t)} y2={yScale(t)} stroke="var(--value-grid)" strokeDasharray="2 6" strokeLinecap="round" />
-                <text x={plot.x - 12} y={yScale(t)} textAnchor="end" dominantBaseline="central" className="value-tick" fontSize={12}>
-                  {t}%
-                </text>
-              </g>
-            ))}
-
-            {/* X axis */}
-            <line x1={plot.x} x2={plot.x + plot.w} y1={plot.y + plot.h} y2={plot.y + plot.h} stroke="var(--chart-axis)" />
-            {visibleXTicks.map((t) => {
-              const x = xScale(t);
-              return (
-                <g key={`x${t}`}>
-                  <line x1={x} x2={x} y1={plot.y + plot.h} y2={plot.y + plot.h + 5} stroke="var(--chart-axis)" />
-                  <text x={x} y={plot.y + plot.h + 24} textAnchor="middle" className="value-tick" fontSize={12}>
-                    {config.tick(t)}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_308px]">
+        <div ref={wrapRef} className="value-chart relative h-[clamp(440px,70dvh,640px)] w-full select-none" onPointerLeave={clearHover}>
+          {plot.w > 40 && plot.h > 40 && (
+            <svg
+              width={size.width}
+              height={size.height}
+              className="block touch-manipulation"
+              role="img"
+              aria-label={`Accuracy against ${config.axis.split(' (')[0].toLowerCase()} for ${data.families.length} model families`}
+              onPointerMove={onPointerMove}
+              onPointerDown={onPointerMove}
+              onClick={(e) => togglePin((e.target as Element).closest('[data-family]')?.getAttribute('data-family') ?? null)}
+            >
+              {/* Y grid + labels */}
+              {data.yTicks.map((t) => (
+                <g key={`y${t}`}>
+                  <line x1={plot.x} x2={plot.x + plot.w} y1={yScale(t)} y2={yScale(t)} stroke="var(--chart-grid)" strokeLinecap="round" />
+                  <text x={plot.x - 12} y={yScale(t)} textAnchor="end" dominantBaseline="central" className="value-tick" fontSize={13}>
+                    {t}%
                   </text>
                 </g>
-              );
-            })}
-            <text x={plot.x + plot.w / 2} y={plot.y + plot.h + 58} textAnchor="middle" className="value-axis-title">
-              {config.axis}{scale === 'log' ? ', log scale' : ''})
-            </text>
-            <text x={plot.x + 12} y={plot.y + 16} className="value-better">
-              ↖ Better
-            </text>
-
-            {showPareto && data.frontier.length > 1 && <path d={linePath(data.frontier)} className="frontier-line" />}
-
-            {/* Crosshair: guides from the hovered point to both axes, under the series so the dot stays on top. */}
-            {hoverPoint && hoverFamily && (
-              <g key={`guides-${hoverPoint.id}`} className="value-crosshair" style={{ color: hoverFamily.color }} pointerEvents="none">
-                <line
-                  x1={xScale(hoverPoint.x)}
-                  x2={xScale(hoverPoint.x)}
-                  y1={yScale(hoverPoint.score)}
-                  y2={plot.y + plot.h}
-                  stroke="currentColor"
-                  strokeOpacity={0.55}
-                  strokeWidth={1.25}
-                  strokeDasharray="3 4"
-                />
-                <line
-                  x1={plot.x}
-                  x2={xScale(hoverPoint.x)}
-                  y1={yScale(hoverPoint.score)}
-                  y2={yScale(hoverPoint.score)}
-                  stroke="currentColor"
-                  strokeOpacity={0.55}
-                  strokeWidth={1.25}
-                  strokeDasharray="3 4"
-                />
-              </g>
-            )}
-
-            {ordered.map((family) => {
-              const active = activeKey === family.key;
-              const dimmed = activeKey !== null && !active;
-              const d = linePath(family.points);
-              const endId = family.points[family.points.length - 1].id;
-              return (
-                <g
-                  key={family.key}
-                  data-family={family.key}
-                  style={{ color: family.color, opacity: dimmed ? 0.16 : 1, transition: 'opacity 150ms' }}
-                  className="cursor-pointer"
-                >
-                  {family.points.length > 1 && (
-                    <>
-                      <path d={d} fill="none" stroke="currentColor" strokeWidth={active ? 3 : 2.25} strokeLinecap="round" strokeLinejoin="round" />
-                      {/* Wide invisible stroke: the line is hoverable along its whole length. */}
-                      <path d={d} fill="none" stroke="transparent" strokeWidth={20} strokeLinecap="round" strokeLinejoin="round" pointerEvents="stroke" />
-                    </>
-                  )}
-                  {family.points.map((p, i) => {
-                    const cx = xScale(p.x);
-                    const cy = yScale(p.score);
-                    // Effort labels go above; flip one below when a sibling point sits right on top of it.
-                    const crowded = family.points.some(
-                      (q, j) => j < i && Math.hypot(xScale(q.x) - cx, yScale(q.score) - cy) < 30
-                    );
-                    const isEnd = p.id === endId;
-                    const r = (isEnd ? 5 : 4) + (active ? 1 : 0);
-                    return (
-                      <g key={p.id} data-point={p.id}>
-                        {(isEnd || active) && <circle cx={cx} cy={cy} r={r + 5} fill="currentColor" fillOpacity={0.16} />}
-                        <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="var(--surface)" strokeWidth={2} />
-                        <circle cx={cx} cy={cy} r={12} fill="transparent" />
-                        {active && p.effort && (
-                          <text x={cx} y={crowded ? cy + r + 17 : cy - r - 9} textAnchor="middle" className="value-effort">
-                            {p.effort}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  })}
-                </g>
-              );
-            })}
-
-            {/* Point hit targets above every line, so a point crossed by another family's line stays hoverable. */}
-            <g fill="transparent">
-              {data.points.map((p) => (
-                <g key={`hit-${p.id}`} data-family={p.familyKey} className="cursor-pointer">
-                  <circle data-point={p.id} cx={xScale(p.x)} cy={yScale(p.score)} r={10} />
-                </g>
               ))}
-            </g>
 
-            {/* Right-hand labels, one per family; hover or focus highlights it, click pins it. */}
-            {labels.map(({ family, x, anchorY, y }) => {
-              const active = activeKey === family.key;
-              const dimmed = activeKey !== null && !active;
-              return (
-                <g
-                  key={`label-${family.key}`}
-                  data-family={family.key}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={pinnedKey === family.key}
-                  aria-label={`${family.name}, best ${family.best.toFixed(1)}%`}
-                  onFocus={() => setHovered(family.key)}
-                  onBlur={() => setHovered(null)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      togglePin(family.key);
-                    }
-                  }}
-                  className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-[var(--accent)]"
-                  style={{ color: family.color, opacity: dimmed ? 0.35 : 1, transition: 'opacity 150ms' }}
-                >
-                  <path
-                    d={`M ${x + 9} ${anchorY} C ${(x + labelX) / 2} ${anchorY}, ${(x + labelX) / 2} ${y}, ${labelX - 10} ${y}`}
-                    fill="none"
+              {/* X axis */}
+              <line x1={plot.x} x2={plot.x + plot.w} y1={plot.y + plot.h} y2={plot.y + plot.h} stroke="var(--chart-axis)" />
+              {visibleXTicks.map((t) => {
+                const x = xScale(t);
+                return (
+                  <g key={`x${t}`}>
+                    <line x1={x} x2={x} y1={plot.y + plot.h} y2={plot.y + plot.h + 5} stroke="var(--chart-axis)" />
+                    <text x={x} y={plot.y + plot.h + 24} textAnchor="middle" className="value-tick" fontSize={13}>
+                      {config.tick(t)}
+                    </text>
+                  </g>
+                );
+              })}
+              <text x={plot.x + plot.w / 2} y={plot.y + plot.h + 58} textAnchor="middle" className="value-axis-title">
+                {config.axis}
+              </text>
+
+              {showPareto && frontier.length > 1 && <path d={linePath(frontier)} className="frontier-line" />}
+
+              {/* Crosshair: guides from the hovered point to both axes, under the series so the dot stays on top. */}
+              {hoverPoint && hoverFamily && (
+                <g key={`guides-${hoverPoint.id}`} className="value-crosshair" style={{ color: hoverFamily.color }} pointerEvents="none">
+                  <line
+                    x1={xScale(hoverPoint.x)}
+                    x2={xScale(hoverPoint.x)}
+                    y1={yScale(hoverPoint.score)}
+                    y2={plot.y + plot.h}
                     stroke="currentColor"
-                    strokeOpacity={active ? 0.6 : 0.22}
+                    strokeOpacity={0.55}
                     strokeWidth={1.25}
-                    strokeDasharray="1 3.5"
-                    strokeLinecap="round"
+                    strokeDasharray="3 4"
                   />
-                  <rect
-                    x={labelX - 8}
-                    y={y - 13}
-                    width={LABEL_COLUMN - 22}
-                    height={26}
-                    rx={6}
-                    fill="currentColor"
-                    fillOpacity={active ? 0.12 : 0}
-                    stroke="transparent"
-                    strokeWidth={1.5}
+                  <line
+                    x1={plot.x}
+                    x2={xScale(hoverPoint.x)}
+                    y1={yScale(hoverPoint.score)}
+                    y2={yScale(hoverPoint.score)}
+                    stroke="currentColor"
+                    strokeOpacity={0.55}
+                    strokeWidth={1.25}
+                    strokeDasharray="3 4"
                   />
-                  {family.logoPath && (
-                    <image href={family.logoPath} x={labelX} y={y - 8} width={16} height={16} className={getModelLogoClass(family.logoPath)} />
-                  )}
-                  <text
-                    x={labelX + (family.logoPath ? 23 : 0)}
-                    y={y}
-                    dominantBaseline="central"
-                    fill="currentColor"
-                    fontSize={13}
-                    fontWeight={active ? 650 : 550}
-                  >
-                    {family.name.length > 20 ? `${family.name.slice(0, 19)}…` : family.name}
-                  </text>
-                  <text x={labelX + LABEL_COLUMN - 40} y={y} dominantBaseline="central" textAnchor="end" className="value-label-score">
-                    {family.best.toFixed(1)}%
-                  </text>
                 </g>
-              );
-            })}
-
-            {/* Axis value tags for the hovered point, on top of the tick labels they cover. */}
-            {hoverPoint && hoverFamily && (
-              <g key={`tags-${hoverPoint.id}`} className="value-crosshair" pointerEvents="none">
-                <AxisTag
-                  x={plot.x - 4}
-                  y={yScale(hoverPoint.score)}
-                  text={`${hoverPoint.score.toFixed(1)}%`}
-                  color={hoverFamily.color}
-                  anchor="end"
-                />
-                <AxisTag
-                  x={xScale(hoverPoint.x)}
-                  y={plot.y + plot.h + 20}
-                  text={config.exact(hoverPoint.x)}
-                  color={hoverFamily.color}
-                  anchor="middle"
-                />
-              </g>
-            )}
-          </svg>
-        )}
-
-        {hoverPoint && hoverFamily && (
-          <div
-            className="value-tooltip pointer-events-none absolute z-20 min-w-[210px] rounded-xl text-sm"
-            style={{
-              left: xScale(hoverPoint.x),
-              top: yScale(hoverPoint.score),
-              transform: `translate(${xScale(hoverPoint.x) > size.width - 260 ? 'calc(-100% - 16px)' : '16px'}, ${
-                yScale(hoverPoint.score) > size.height - 130 ? 'calc(-100% - 8px)' : '-50%'
-              })`,
-              color: hoverFamily.color,
-            }}
-          >
-            <div className="flex items-center gap-2.5 px-3.5 pt-3 pb-2.5">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: 'currentColor' }} />
-              <span className="font-semibold text-[var(--text-primary)]">{hoverFamily.name}</span>
-              {hoverPoint.effort && (
-                <span className="ml-auto rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: 'color-mix(in oklch, currentColor 16%, transparent)' }}>
-                  {hoverPoint.effort}
-                </span>
               )}
+
+              {ordered.map((family) => {
+                const active = activeKey === family.key;
+                const dimmed = activeKey !== null && !active;
+                const d = linePath(family.points);
+                return (
+                  <g
+                    key={family.key}
+                    data-family={family.key}
+                    style={{ color: family.color, opacity: dimmed ? 0.42 : 1, transition: 'opacity 150ms' }}
+                    className="cursor-pointer"
+                  >
+                    {active && family.points.length > 1 && (
+                      <>
+                        <path d={d} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                        {/* Wide invisible stroke: the line is hoverable along its whole length. */}
+                        <path d={d} fill="none" stroke="transparent" strokeWidth={20} strokeLinecap="round" strokeLinejoin="round" pointerEvents="stroke" />
+                      </>
+                    )}
+                    {family.points.map((p, i) => {
+                      const cx = xScale(p.x);
+                      const cy = yScale(p.score);
+                      // Effort labels go above; flip one below when a sibling point sits right on top of it.
+                      const crowded = family.points.some(
+                        (q, j) => j < i && Math.hypot(xScale(q.x) - cx, yScale(q.score) - cy) < 30
+                      );
+                      const r = active ? 7 : highlighted.has(p) ? 6 : 4.5;
+                      return (
+                        <g key={p.id} data-point={p.id}>
+                          <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="var(--surface)" strokeWidth={2} />
+                          <circle cx={cx} cy={cy} r={12} fill="transparent" />
+                          {hovered === family.key && p.effort && (
+                            <text x={cx} y={crowded ? cy + r + 17 : cy - r - 9} textAnchor="middle" className="value-effort">
+                              {p.effort}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </g>
+                );
+              })}
+
+              {/* Point hit targets above every line, so a point crossed by another family's line stays hoverable. */}
+              <g fill="transparent">
+                {ordered.flatMap(family => family.points).map((p) => (
+                  <g key={`hit-${p.id}`} data-family={p.familyKey} className="cursor-pointer">
+                    <circle data-point={p.id} cx={xScale(p.x)} cy={yScale(p.score)} r={10} />
+                  </g>
+                ))}
+              </g>
+
+              {/* Axis value tags for the hovered point, on top of the tick labels they cover. */}
+              {hoverPoint && hoverFamily && (
+                <g key={`tags-${hoverPoint.id}`} className="value-crosshair" pointerEvents="none">
+                  <AxisTag
+                    x={plot.x - 4}
+                    y={yScale(hoverPoint.score)}
+                    text={`${hoverPoint.score.toFixed(1)}%`}
+                    color={hoverFamily.color}
+                    anchor="end"
+                  />
+                  <AxisTag
+                    x={xScale(hoverPoint.x)}
+                    y={plot.y + plot.h + 20}
+                    text={config.exact(hoverPoint.x)}
+                    color={hoverFamily.color}
+                    anchor="middle"
+                  />
+                </g>
+              )}
+            </svg>
+          )}
+
+          {hoverPoint && hoverFamily && (
+            <div
+              className="value-tooltip pointer-events-none absolute z-20 min-w-[210px] rounded-xl text-sm"
+              style={{
+                width: Math.min(250, size.width),
+                left: Math.max(0, Math.min(size.width - 250, xScale(hoverPoint.x) - 125)),
+                top: yScale(hoverPoint.score) < size.height / 2 ? yScale(hoverPoint.score) + 20 : undefined,
+                bottom: yScale(hoverPoint.score) >= size.height / 2 ? size.height - yScale(hoverPoint.score) + 20 : undefined,
+                color: hoverFamily.color,
+              }}
+            >
+              <div className="flex items-center gap-2.5 px-3.5 pt-3 pb-2.5">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: 'currentColor' }} />
+                <span className="font-semibold text-[var(--text-primary)]">{hoverFamily.name}</span>
+                {hoverPoint.effort && (
+                  <span className="ml-auto rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: 'color-mix(in oklch, currentColor 16%, transparent)' }}>
+                    {hoverPoint.effort}
+                  </span>
+                )}
+              </div>
+              <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 border-t border-[var(--border-subtle)] px-3.5 pt-2.5 pb-3 text-[13px]">
+                {[
+                  ['Accuracy', `${hoverPoint.score.toFixed(1)}%`, false],
+                  ['Total cost', hoverPoint.input.totalCost > 0 ? `$${hoverPoint.input.totalCost.toFixed(2)}` : '—', metric === 'cost'],
+                  ['Time / puzzle', hoverPoint.input.avgLatencyMs > 0 ? formatSecondsExact(hoverPoint.input.avgLatencyMs / 1000) : '—', metric === 'time'],
+                  ['Tokens / puzzle', hoverPoint.input.avgCompletionTokens > 0 ? formatTokensExact(hoverPoint.input.avgCompletionTokens) : '—', metric === 'tokens'],
+                ].map(([label, value, current]) => (
+                  <div key={label as string} className="contents">
+                    <dt className={current ? 'text-[var(--text-secondary)]' : 'text-[var(--text-tertiary)]'}>{label}</dt>
+                    <dd className={`text-right tabular-nums ${current ? 'font-semibold text-[var(--text-primary)]' : 'font-medium text-[var(--text-secondary)]'}`}>
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             </div>
-            <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 border-t border-[var(--border-subtle)] px-3.5 pt-2.5 pb-3 text-[12.5px]">
-              {[
-                ['Accuracy', `${hoverPoint.score.toFixed(1)}%`, false],
-                ['Total cost', hoverPoint.input.totalCost > 0 ? `$${hoverPoint.input.totalCost.toFixed(2)}` : '—', metric === 'cost'],
-                ['Time / puzzle', hoverPoint.input.avgLatencyMs > 0 ? formatSecondsExact(hoverPoint.input.avgLatencyMs / 1000) : '—', metric === 'time'],
-                ['Tokens / puzzle', hoverPoint.input.avgCompletionTokens > 0 ? formatTokensExact(hoverPoint.input.avgCompletionTokens) : '—', metric === 'tokens'],
-              ].map(([label, value, current]) => (
-                <div key={label as string} className="contents">
-                  <dt className={current ? 'text-[var(--text-secondary)]' : 'text-[var(--text-tertiary)]'}>{label}</dt>
-                  <dd className={`text-right font-mono tabular-nums ${current ? 'font-semibold text-[var(--text-primary)]' : 'font-medium text-[var(--text-secondary)]'}`}>
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+          )}
+        </div>
+
+        <div className="min-w-0 border-t border-[var(--border)] pt-4 lg:relative lg:border-t-0 lg:border-l lg:pt-0">
+          <div className="lg:absolute lg:inset-0 lg:overflow-y-auto lg:pl-4">
+            <div className="flex justify-between px-2 py-2 text-[13px] font-medium text-[var(--text-secondary)]">
+              <span>Model</span><span className="ml-auto">Best</span>
+              <span className="w-[76px] text-right" title={config.axis}>{config.label}</span>
+            </div>
+            {data.families.map(family => (
+              <button
+                key={family.key}
+                type="button"
+                aria-pressed={pinnedKey === family.key}
+                onPointerEnter={() => setHovered(family.key)}
+                onPointerLeave={clearHover}
+                onFocus={() => setHovered(family.key)}
+                onBlur={clearHover}
+                onClick={() => togglePin(family.key)}
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-left text-sm font-medium outline-offset-[-2px] aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-[var(--accent-border)]"
+                style={{ background: activeKey === family.key ? 'var(--row-hover)' : undefined }}
+              >
+                <span className="size-2.5 shrink-0 rounded-full" style={{ background: family.color }} />
+                {family.logoPath && <Image src={family.logoPath} alt="" width={16} height={16} unoptimized className={`size-[16px] ${getModelLogoClass(family.logoPath)}`} />}
+                <span className="truncate" title={family.name}>{family.name}</span>
+                <span className="ml-auto tabular-nums">{family.best.score.toFixed(1)}%</span>
+                <span className="w-[68px] shrink-0 text-right text-[13px] tabular-nums text-[var(--text-secondary)]">
+                  {config.exact(family.best.x)}
+                </span>
+              </button>
+            ))}
           </div>
-        )}
+        </div>
       </div>
 
       {missingCount > 0 && (
@@ -759,32 +708,6 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
         </p>
       )}
 
-      {/* Narrow screens: the label column becomes a tappable legend under the plot. */}
-      {!sideLegend && size.width > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {data.families.map((family) => {
-            const active = activeKey === family.key;
-            return (
-              <button
-                key={family.key}
-                type="button"
-                aria-pressed={pinnedKey === family.key}
-                onClick={() => togglePin(family.key)}
-                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium transition-colors"
-                style={{
-                  color: family.color,
-                  borderColor: active ? 'currentColor' : 'var(--border)',
-                  background: active ? 'color-mix(in oklch, currentColor 12%, transparent)' : 'var(--surface-raised)',
-                }}
-              >
-                <span className="h-2 w-2 rounded-full" style={{ background: 'currentColor' }} />
-                <span className="text-[var(--text-primary)]">{family.name}</span>
-                <span className="font-mono text-[11px] text-[var(--text-tertiary)]">{family.best.toFixed(1)}%</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }

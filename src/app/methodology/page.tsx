@@ -18,6 +18,8 @@ import { countBaseModels } from '../lib/models';
 import StructuredData from '../components/StructuredData';
 import MethodologyToc, { type TocItem } from '../components/MethodologyToc';
 import CopyButton from '../components/CopyButton';
+import ExamplePosition from './ExamplePosition';
+import styles from './Methodology.module.css';
 import { SYSTEM_PROMPT, buildFirstTurnPrompt } from '../../bench/prompt';
 import { parseGroupOf } from '../lib/parse-status';
 import {
@@ -66,6 +68,8 @@ const PARSE_GROUPS = [
   { id: 'request_error', label: 'Request failed', note: 'The API still failed after retries.', scored: false, color: 'var(--warning)' },
 ] as const;
 
+const EXAMPLE_FEN = '6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1';
+
 /** Built with the runner's own prompt builder, so it can't drift from what models are sent. */
 const EXAMPLE_FIRST_TURN = buildFirstTurnPrompt({
   trackLabel: 'Mate in 1',
@@ -74,7 +78,7 @@ const EXAMPLE_FIRST_TURN = buildFirstTurnPrompt({
   lastMoveUci: 'f8g8',
   lastMoveSan: 'Kg8',
   position: {
-    fen: '6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1',
+    fen: EXAMPLE_FEN,
     sideToMove: 'White',
     boardAscii: `8 . . . . . . k .
 7 . . . . . p p p
@@ -89,9 +93,9 @@ const EXAMPLE_FIRST_TURN = buildFirstTurnPrompt({
 });
 
 const SECTIONS: TocItem[] = [
-  { id: 'pipeline', index: '01', title: 'Pipeline' },
-  { id: 'puzzles', index: '02', title: 'The puzzles' },
-  { id: 'prompt', index: '03', title: 'The prompt' },
+  { id: 'pipeline', index: '01', title: 'How a run works' },
+  { id: 'puzzles', index: '02', title: 'Puzzle selection' },
+  { id: 'prompt', index: '03', title: 'Model inputs' },
   { id: 'replies', index: '04', title: 'Reading replies' },
   { id: 'scoring', index: '05', title: 'Scoring' },
   { id: 'limits', index: '06', title: 'Limitations' },
@@ -100,10 +104,10 @@ const SECTIONS: TocItem[] = [
 function Section({ id, lede, children }: { id: string; lede?: ReactNode; children: ReactNode }) {
   const meta = SECTIONS.find((s) => s.id === id)!;
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-8 border-t border-[var(--border-subtle)] py-12 first:border-t-0 first:pt-0">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 border-t border-[var(--border)] py-10 first:border-t-0 first:pt-0 lg:scroll-mt-8 lg:py-14">
       <header className="mb-6">
-        <p className="font-mono text-[11px] font-semibold tracking-[0.12em] text-[var(--accent)]">{meta.index}</p>
-        <h2 id={`${id}-title`} className="mt-1.5 text-[22px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
+        <h2 id={`${id}-title`} className="flex items-center gap-3 text-2xl font-semibold tracking-[-0.035em] sm:text-[28px]">
+          <span className="font-mono text-sm tracking-normal text-[var(--accent)]">{meta.index} /</span>
           {meta.title}
         </h2>
         {lede && <p className="mt-2 max-w-2xl text-[14.5px] leading-6 text-[var(--text-secondary)]">{lede}</p>}
@@ -118,7 +122,7 @@ function Panel({ title, aside, children, className = '' }: { title?: string; asi
     <div className={`overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] ${className}`}>
       {title && (
         <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--surface-raised)] px-4 py-2.5">
-          <p className="text-[12px] font-medium text-[var(--text-secondary)]">{title}</p>
+          <p className="text-sm font-medium">{title}</p>
           {aside}
         </div>
       )}
@@ -143,7 +147,7 @@ function IconChip({ icon: Icon, tone = 'accent' }: { icon: LucideIcon; tone?: 'a
 /** Heat for the solve-rate grid, stretched over the observed range so nearby cells still read apart. */
 function heat(value: number, min: number, max: number) {
   const t = max > min ? (value - min) / (max - min) : 0.5;
-  return `color-mix(in srgb, var(--accent) ${Math.round(8 + t * 62)}%, transparent)`;
+  return `color-mix(in srgb, var(--success) ${Math.round(5 + t * 31)}%, transparent)`;
 }
 
 export default async function MethodologyPage() {
@@ -252,22 +256,22 @@ export default async function MethodologyPage() {
 
   const steps: { title: string; icon: LucideIcon; body: string }[] = [
     {
-      title: 'Pick',
+      title: 'Select the puzzles',
       icon: Database,
       body: `Drawn from the public Lichess puzzle database. A fixed seed takes ${uniformCellCount ?? 'the same number of'} puzzles per tactic per rating band, up to three plies long, and only puzzles played 1,000+ times that players rate well.`,
     },
     {
-      title: 'Ask',
+      title: 'Send the position',
       icon: MessageSquareText,
       body: "The model sees the position after the opponent's move: FEN, a text board, its side and the tactic. It answers with one move in UCI, like e2e4.",
     },
     {
-      title: 'Read',
+      title: 'Extract one move',
       icon: ScanText,
       body: 'A bare move is used as-is. Otherwise the move on the last line is taken, and algebraic moves like Qxf7# are converted.',
     },
     {
-      title: 'Mark',
+      title: 'Check the move',
       icon: Crosshair,
       body: "Each move must be the Lichess move or give checkmate. If it is and the puzzle goes on, Lichess's reply is played and the model moves again.",
     },
@@ -295,71 +299,54 @@ export default async function MethodologyPage() {
   ];
 
   return (
-    <div className="w-full min-w-0 max-w-[1180px] pb-12" style={{ overflowX: 'clip' }}>
+    <div className={`${styles.page} mx-auto w-full min-w-0 max-w-[1180px] pb-12`}>
       <StructuredData data={structuredData} />
 
-        {/* Hero */}
-        <section className="pt-10 pb-12 sm:pt-14">
-          <h1 className="max-w-3xl text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] text-balance sm:text-[46px]">
-            How ChessBench scores a model
-          </h1>
-          <p className="mt-4 max-w-2xl text-[16px] leading-7 text-pretty text-[var(--text-secondary)]">
-            Every model gets the same puzzles from the{' '}
-            <a
-              href="https://database.lichess.org/#puzzles"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[var(--text-primary)] underline decoration-[var(--accent-border)] underline-offset-[3px] transition-colors hover:decoration-[var(--accent)]"
-            >
-              Lichess puzzle database
-              <span className="sr-only"> (opens in new tab)</span>
-            </a>
-            , the same prompt, and one try at each. It plays one move at a time, as a person would on Lichess, and every move
-            has to be the solution move or checkmate.
-          </p>
-
-          <div className="mt-9 flex flex-col gap-5 border-t border-[var(--border-subtle)] pt-6 lg:flex-row lg:items-end lg:justify-between">
-            <dl className="grid grid-cols-3 gap-x-6 gap-y-5 sm:flex sm:gap-0 sm:divide-x sm:divide-[var(--border-subtle)]">
-              {facts.map((fact) => (
-                <div key={fact.label} className="flex flex-col-reverse gap-1.5 sm:px-7 sm:first:pl-0">
-                  <dt className="text-[12px] whitespace-nowrap text-[var(--text-tertiary)]">{fact.label}</dt>
-                  <dd className="font-mono text-[24px] font-semibold leading-none tabular-nums tracking-[-0.02em] text-[var(--text-primary)]">
-                    {fact.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <p className="font-mono text-[11px] leading-5 break-words text-[var(--text-tertiary)] lg:text-right">
-              {results.datasetId ?? 'Dataset unavailable'}
-              <br />
-              generated {formatDate(results.generatedAt)} UTC
+        <section className={styles.hero}>
+          <div>
+            <p className={styles.eyebrow}>Methodology</p>
+            <h1>How ChessBench scores a model</h1>
+            <p className={styles.intro}>
+              Every model gets one try at each of the same {formatInteger(puzzles.length)}{' '}
+              <a href="https://database.lichess.org/#puzzles">Lichess puzzles</a>.
+              The model reads a text board and plays one move at a time. Each move must match the solution or deliver checkmate.
             </p>
+            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm font-medium">
+              <a href="#prompt" className="rounded-lg bg-[var(--accent-strong)] px-4 py-2.5 text-[var(--on-accent)] hover:bg-[var(--accent)]">See the exact prompt</a>
+              <a href="#scoring" className="hover:text-[var(--accent-strong)]">Scoring rules ↓</a>
+            </div>
           </div>
+          <ExamplePosition fen={EXAMPLE_FEN} />
         </section>
 
-        <div className="lg:grid lg:grid-cols-[168px_minmax(0,1fr)] lg:gap-14">
-          <aside className="hidden lg:block">
+        <dl className={styles.facts}>
+          {facts.map(({ label, value }) => (
+            <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+          ))}
+        </dl>
+        <div className="lg:grid lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-12">
+          <aside className={styles.index}>
             <MethodologyToc items={SECTIONS} />
           </aside>
 
-          <div className="min-w-0 pt-4">
+          <div className="min-w-0">
             {/* 01 Pipeline */}
-            <Section id="pipeline" lede="Four steps, the same for every model and every puzzle.">
-              <ol className="grid gap-3 sm:grid-cols-2">
+            <Section id="pipeline">
+              <ol className={styles.steps}>
                 {steps.map((step) => (
-                  <li key={step.title} className="relative rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
-                    <div className="flex items-center gap-3">
-                      <IconChip icon={step.icon} />
-                      <h3 className="text-[15px] font-semibold">{step.title}</h3>
+                  <li key={step.title}>
+                    <IconChip icon={step.icon} />
+                    <div>
+                      <h3 className="font-semibold">{step.title}</h3>
+                      <p className="mt-1 text-sm leading-6 text-[var(--text-secondary)]">{step.body}</p>
                     </div>
-                    <p className="mt-3 text-[13.5px] leading-[1.6] text-[var(--text-secondary)]">{step.body}</p>
                   </li>
                 ))}
               </ol>
 
-              <div className="mt-3 grid gap-3 md:grid-cols-2">
-                <Panel title="What the model sees" aside={<span className="font-mono text-[11px] text-[var(--text-tertiary)]">mate in 1</span>}>
-                  <div className="flex items-center gap-5 px-4 py-4">
+              <div className="mt-7 grid gap-4 md:grid-cols-2">
+                <Panel title="The example in text" aside={<span className="text-[13px] text-[var(--text-secondary)]">Mate in one</span>}>
+                  <div className="flex flex-wrap items-center gap-5 px-4 py-4">
                     <pre className="font-mono text-[11.5px] leading-[1.45] text-[var(--text-secondary)]">{`8 . . . . . . k .
 7 . . . . . p p p
 6 . . . . . . . .
@@ -394,8 +381,8 @@ export default async function MethodologyPage() {
                         ['(blank)', 'Marked wrong', false],
                       ] as const
                     ).map(([reply, outcome, ok]) => (
-                      <li key={reply} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                        <span className="min-w-0 truncate font-mono text-[12.5px] text-[var(--text-primary)]">{reply}</span>
+                      <li key={reply} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5">
+                        <span className="font-mono text-[13px] text-[var(--text-primary)]">{reply}</span>
                         <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px]" style={{ color: ok ? 'var(--success)' : 'var(--danger)' }}>
                           {ok ? <CircleCheck className="h-3.5 w-3.5" /> : <CircleX className="h-3.5 w-3.5" />}
                           {outcome}
@@ -417,15 +404,15 @@ export default async function MethodologyPage() {
                 </>
               }
             >
-              <Panel>
+              <Panel title="Solve rate by Lichess rating">
                 <div className="custom-scrollbar overflow-x-auto">
                   <table className="w-full min-w-[560px] border-separate border-spacing-0 text-sm">
                     <thead>
-                      <tr className="text-left text-[11px] uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
+                      <tr className="text-left text-[13px] text-[var(--text-secondary)]">
                         <th scope="col" className="sticky left-0 z-10 border-b border-[var(--border)] bg-[var(--surface)] px-5 py-3 font-medium">Tactic</th>
                         {bands.map((band) => (
                           <th key={band} scope="col" className="w-28 border-b border-[var(--border)] px-2 py-3 text-center font-medium normal-case tracking-normal">
-                            <span className="font-mono text-[11.5px]">{band.replace('-', '–')}</span>
+                            {band.replace('-', '–')}
                           </th>
                         ))}
                         <th scope="col" className="w-28 border-b border-[var(--border)] px-5 py-3 text-right font-medium">All bands</th>
@@ -447,7 +434,7 @@ export default async function MethodologyPage() {
                           {row.cells.map((cell, i) => (
                             <td key={bands[i]} className="border-b border-[var(--border-subtle)] p-1">
                               <div
-                                className="flex h-11 flex-col items-center justify-center rounded-md font-mono tabular-nums"
+                                className="flex h-11 flex-col items-center justify-center rounded-md font-medium tabular-nums"
                                 style={{ background: cell.solved === null ? 'transparent' : heat(cell.solved, heatMin, heatMax) }}
                                 title={`${cell.count} puzzles`}
                               >
@@ -498,11 +485,11 @@ export default async function MethodologyPage() {
               id="prompt"
               lede="One system prompt for every model, then one message per move. Nothing that identifies the puzzle, like its Lichess id or rating, is sent."
             >
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className={styles.settings}>
                 {settings.map(([label, value, note]) => (
-                  <div key={label} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5">
+                  <div key={label}>
                     <div className="text-[12px] text-[var(--text-tertiary)]">{label}</div>
-                    <div className="mt-1 font-mono text-[18px] font-semibold text-[var(--text-primary)]">{value}</div>
+                    <div className="mt-1 text-lg font-semibold text-[var(--text-primary)]">{value}</div>
                     <div className="mt-0.5 text-[12px] text-[var(--text-tertiary)]">{note}</div>
                   </div>
                 ))}
@@ -536,13 +523,13 @@ export default async function MethodologyPage() {
             {/* 04 Replies */}
             <Section
               id="replies"
-              lede={`Some answers ignore the format. If the move is still clear, it's read and scored on the board; if not, the puzzle is wrong. ${share(scoredTotal).toFixed(1)}% of puzzle attempts across these runs could be read. Each attempt is counted by its first problem, or by why it ended.`}
+              lede="A readable move still has to solve the puzzle. These figures show which replies could be checked on the board, not how many were correct."
             >
               <Panel>
                 <div className="px-5 pt-5 pb-5">
-                  <div className="mb-2 flex items-baseline justify-between font-mono text-[11.5px] tabular-nums">
+                  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-sm font-medium tabular-nums">
                     <span className="text-[var(--success)]">Scored {share(scoredTotal).toFixed(1)}%</span>
-                    <span className="text-[var(--danger)]">Marked wrong {(100 - share(scoredTotal)).toFixed(1)}%</span>
+                    <span className="text-[var(--danger)]">Marked wrong {share(attempts.length - scoredTotal).toFixed(1)}%</span>
                   </div>
                   <div className="flex h-2.5 w-full gap-1.5" role="img" aria-label={`${share(scoredTotal).toFixed(1)}% of replies scored, the rest marked wrong`}>
                     {[true, false].map((scored) => {
@@ -598,6 +585,14 @@ export default async function MethodologyPage() {
 
             {/* 05 Scoring */}
             <Section id="scoring">
+              <div className={styles.formula}>
+                <strong>Accuracy</strong>
+                <span>=</span>
+                <span>Solved puzzles</span>
+                <span>÷</span>
+                <span>{puzzles.length} puzzles</span>
+                <span>× 100%</span>
+              </div>
               <ul className="grid gap-3 sm:grid-cols-2">
                 {(
                   [
@@ -620,11 +615,8 @@ export default async function MethodologyPage() {
 
             {/* 06 Limitations */}
             <Section id="limits" lede="Read the leaderboard with these in mind.">
-              <div
-                className="rounded-xl border p-5 sm:p-6"
-                style={{ borderColor: 'color-mix(in srgb, var(--warning) 30%, transparent)', background: 'color-mix(in srgb, var(--warning) 5%, var(--surface))' }}
-              >
-                <ul className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+              <div>
+                <ul className="grid gap-x-8 gap-y-5 md:grid-cols-2">
                   {[
                     ['One right move', 'Apart from checkmate, only the Lichess move counts, as on Lichess. Another move that also wins is marked wrong.'],
                     ['Small gaps are noise', `One puzzle is worth about ${(100 / Math.max(1, puzzles.length)).toFixed(1)} points, and with ${puzzles.length} puzzles a score of 70% is only accurate to about ±${(196 * Math.sqrt((0.7 * 0.3) / Math.max(1, puzzles.length))).toFixed(0)} points. Treat close scores as ties.`],
@@ -635,7 +627,7 @@ export default async function MethodologyPage() {
                     ['Rating range', `Puzzles are rated ${bands[0]?.split('-')[0] ?? '?'}–${bands[bands.length - 1]?.split('-')[1] ?? '?'}. Strong models may get close to the ceiling.`],
                     ['Text only', 'The board is sent as text. Models never see a picture of the position.'],
                   ].map(([title, body]) => (
-                    <li key={title} className="flex gap-3">
+                    <li key={title} className="flex gap-3 border-t border-[var(--border)] pt-4">
                       <TriangleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" />
                       <div>
                         <p className="text-[14px] font-medium text-[var(--text-primary)]">{title}</p>
@@ -649,6 +641,10 @@ export default async function MethodologyPage() {
 
           </div>
         </div>
+        <footer className="flex flex-wrap justify-between gap-2 border-t border-[var(--border)] pt-5 text-[13px] text-[var(--text-secondary)]">
+          <span className="break-all">{results.datasetId ?? 'Dataset unavailable'}</span>
+          <span>Generated {formatDate(results.generatedAt)} UTC</span>
+        </footer>
     </div>
   );
 }
