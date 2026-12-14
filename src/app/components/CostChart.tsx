@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { MousePointer2, Touchpad } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { getModelLogoClass, getModelLogoPath } from './utils';
 import { parseModelFamily } from '../lib/models';
@@ -221,19 +222,44 @@ function useElementSize<T extends HTMLElement>() {
   return [ref, size] as const;
 }
 
+function TrendIcon() {
+  return (
+    <svg width="16" height="16" aria-hidden="true" fill="currentColor">
+      <path d="M2 13 8 6 14 3" stroke="currentColor" strokeWidth="1.5" fill="none" />
+      <circle cx="2" cy="13" r="2" />
+      <circle cx="8" cy="6" r="2" />
+      <circle cx="14" cy="3" r="2" />
+    </svg>
+  );
+}
+
 function ChartControls({
+  showTrends,
+  onTrends,
   showPareto,
   onPareto,
   scale,
   onScale,
 }: {
+  showTrends: boolean;
+  onTrends: (v: boolean) => void;
   showPareto: boolean;
   onPareto: (v: boolean) => void;
   scale: CostScale;
   onScale: (v: CostScale) => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={() => onTrends(!showTrends)}
+        aria-pressed={showTrends}
+        title="Show trend lines for all models across all runs"
+        className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] aria-pressed:border-[var(--accent-border)] aria-pressed:bg-[var(--accent-light)] aria-pressed:text-[var(--accent)]"
+      >
+        <TrendIcon />
+        Trend lines
+      </button>
       <button
         type="button"
         onClick={() => onPareto(!showPareto)}
@@ -311,7 +337,9 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
   const config = METRICS[metric];
   const [scale, setScale] = useState<CostScale>('log');
   const [showPareto, setShowPareto] = useState(true);
-  const [bestOnly, setBestOnly] = useState(false);
+  const [display, setDisplay] = useState<'all' | 'best' | 'trends'>('all');
+  const bestOnly = display === 'best';
+  const showTrends = display === 'trends';
   const [hovered, setHovered] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const [hoverPointId, setHoverPointId] = useState<string | null>(null);
@@ -391,7 +419,9 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
 
   // A pinned family that was filtered out shouldn't keep the rest dimmed.
   const pinnedKey = pinned && data.familiesByKey.has(pinned) ? pinned : null;
-  const activeKey = hovered && data.familiesByKey.has(hovered) ? hovered : pinnedKey;
+  const selectedKey = hovered && data.familiesByKey.has(hovered) ? hovered : pinnedKey;
+  const previewKey = display === 'all' ? data.families.find(f => f.points.length > 1)?.key : null;
+  const activeKey = selectedKey ?? previewKey;
   const margin = { top: 24, right: 28, bottom: 64, left: 56 };
   const plot = {
     x: margin.left,
@@ -480,15 +510,32 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
               key={label}
               type="button"
               aria-pressed={bestOnly === (index === 1)}
-              onClick={() => setBestOnly(index === 1)}
+              onClick={() => setDisplay(index === 1 ? 'best' : showTrends ? 'trends' : 'all')}
               className="rounded-md px-3 text-[13px] font-medium text-[var(--text-secondary)] aria-pressed:bg-[var(--surface)] aria-pressed:text-[var(--text-primary)] aria-pressed:ring-1 aria-pressed:ring-[var(--border)]"
             >
               {label}
             </button>
           ))}
         </div>
-        <ChartControls showPareto={showPareto} onPareto={setShowPareto} scale={scale} onScale={setScale} />
+        <ChartControls
+          showTrends={showTrends}
+          onTrends={enabled => setDisplay(enabled ? 'trends' : 'all')}
+          showPareto={showPareto}
+          onPareto={setShowPareto}
+          scale={scale}
+          onScale={setScale}
+        />
       </div>
+      <p className="mb-2 mt-3 text-[13px] text-[var(--text-secondary)]">
+        <span className="hidden items-center gap-2 [@media(hover:hover)]:flex">
+          <MousePointer2 size={14} aria-hidden />
+          Hover to explore reasoning levels · Click to pin a model
+        </span>
+        <span className="flex items-center gap-2 [@media(hover:hover)]:hidden">
+          <Touchpad size={15} aria-hidden />
+          Tap a model to explore reasoning levels
+        </span>
+      </p>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_308px]">
         <div ref={wrapRef} className="value-chart relative h-[clamp(440px,70dvh,640px)] w-full select-none" onPointerLeave={clearHover}>
@@ -558,10 +605,20 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
                 </g>
               )}
 
+              {ordered.map(family => {
+                const active = activeKey === family.key;
+                if ((!active && !showTrends) || family.points.length < 2) return null;
+                const d = linePath(family.points);
+                return (
+                  <g key={family.key} data-family={family.key} className="cursor-pointer" fill="none" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={d} stroke={family.color} strokeWidth={active ? 2.25 : 1.5} opacity={active ? 1 : selectedKey ? 0.2 : 0.7} />
+                    <path d={d} stroke="transparent" strokeWidth={active ? 20 : 10} pointerEvents="stroke" />
+                  </g>
+                );
+              })}
               {ordered.map((family) => {
                 const active = activeKey === family.key;
-                const dimmed = activeKey !== null && !active;
-                const d = linePath(family.points);
+                const dimmed = selectedKey !== null && !active;
                 return (
                   <g
                     key={family.key}
@@ -569,13 +626,6 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
                     style={{ color: family.color, opacity: dimmed ? 0.42 : 1, transition: 'opacity 150ms' }}
                     className="cursor-pointer"
                   >
-                    {active && family.points.length > 1 && (
-                      <>
-                        <path d={d} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                        {/* Wide invisible stroke: the line is hoverable along its whole length. */}
-                        <path d={d} fill="none" stroke="transparent" strokeWidth={20} strokeLinecap="round" strokeLinejoin="round" pointerEvents="stroke" />
-                      </>
-                    )}
                     {family.points.map((p, i) => {
                       const cx = xScale(p.x);
                       const cy = yScale(p.score);
@@ -588,7 +638,7 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
                         <g key={p.id} data-point={p.id}>
                           <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="var(--surface)" strokeWidth={2} />
                           <circle cx={cx} cy={cy} r={12} fill="transparent" />
-                          {hovered === family.key && p.effort && (
+                          {active && p.effort && (
                             <text x={cx} y={crowded ? cy + r + 17 : cy - r - 9} textAnchor="middle" className="value-effort">
                               {p.effort}
                             </text>
@@ -686,10 +736,14 @@ export default function CostChart({ models, onReset }: { models: CostInput[]; on
                 onFocus={() => setHovered(family.key)}
                 onBlur={clearHover}
                 onClick={() => togglePin(family.key)}
-                className="flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-left text-sm font-medium outline-offset-[-2px] aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-[var(--accent-border)]"
-                style={{ background: activeKey === family.key ? 'var(--row-hover)' : undefined }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-2.5 text-left text-sm font-medium outline-offset-[-2px] transition-colors hover:bg-[var(--row-hover)] aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-[var(--accent-border)]"
+                style={{ background: activeKey === family.key ? `color-mix(in srgb, ${family.color} 12%, transparent)` : undefined }}
               >
-                <span className="size-2.5 shrink-0 rounded-full" style={{ background: family.color }} />
+                <span className="grid size-4 shrink-0 place-items-center" style={{ color: family.color }}>
+                  {activeKey === family.key && family.points.length > 1 ? (
+                    <TrendIcon />
+                  ) : <span className="size-2.5 rounded-full bg-current" />}
+                </span>
                 {family.logoPath && <Image src={family.logoPath} alt="" width={16} height={16} unoptimized className={`size-[16px] ${getModelLogoClass(family.logoPath)}`} />}
                 <span className="truncate" title={family.name}>{family.name}</span>
                 <span className="ml-auto tabular-nums">{family.best.score.toFixed(1)}%</span>

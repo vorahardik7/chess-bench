@@ -220,7 +220,7 @@ export default function ChartsTab({ results }: { results: ExplorerResults }) {
           <div>
             <h2>Efficiency frontier</h2>
             <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-              Higher and further left is better. Select a model to compare its reasoning levels.
+              Higher and further left is better. Each solid line connects runs of the same model.
             </p>
           </div>
 
