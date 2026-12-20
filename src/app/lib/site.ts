@@ -93,3 +93,20 @@ export function formatDate(value: string | null | undefined): string {
     timeZone: "UTC",
   }).format(date);
 }
+
+export function formatDay(value: string | null | undefined): string {
+  if (!value) return 'Unknown';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Unknown';
+  return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+}
+
+/** "41.2 s" for slow runs, "850 ms" for fast ones, "—" when no time was recorded. */
+export function formatDuration(ms: number): string {
+  if (!ms) return '—';
+  return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`;
+}
+
+export function formatEffort(effort: string | null): string {
+  return effort ? effort[0].toUpperCase() + effort.slice(1) : 'Default';
+}

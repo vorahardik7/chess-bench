@@ -1,11 +1,12 @@
 'use client';
 
 import Image from 'next/image';
+import Link from 'next/link';
 import { useState, useMemo } from 'react';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 import { getModelLogoPath, getModelLogoClass } from './utils';
 import ModelFilterDropdown from './ModelFilterDropdown';
-import { countBaseModels, parseModelFamily } from '../lib/models';
+import { countBaseModels, familySlug, parseModelFamily } from '../lib/models';
 import styles from './Standings.module.css';
 import type { ExplorerResults } from '../lib/results.types';
 
@@ -333,7 +334,7 @@ export default function BenchmarksTab({
                               <span className="sr-only">Overall rank </span>{rank}
                             </span>
                             {logo && <Image src={logo} alt="" width={18} height={18} unoptimized className={`size-[18px] ${getModelLogoClass(logo)}`} />}
-                            <span className={styles.name}>{name}</span>
+                            <Link href={`/models/${familySlug(name)}`} className={styles.name}>{name}</Link>
                             {effort && <span className={styles.effort}>{effort}</span>}
                           </div>
                         </th>

@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { getLatestResults } from '../lib/results';
+import { breadcrumbList, pageMetadata } from '../lib/seo';
 import { countBaseModels } from '../lib/models';
 import StructuredData from '../components/StructuredData';
 import MethodologyToc, { type TocItem } from '../components/MethodologyToc';
@@ -34,13 +35,11 @@ import {
 export async function generateMetadata(): Promise<Metadata> {
   const results = await getLatestResults();
 
-  return {
+  return pageMetadata({
     title: 'Methodology',
-    description: `How ChessBench picks its ${results.puzzles.length} puzzles and decides whether an answer counts.`,
-    alternates: {
-      canonical: '/methodology',
-    },
-  };
+    path: '/methodology',
+    description: `How ChessBench picks its ${results.puzzles.length} Lichess puzzles, what each language model is sent, how replies are read and how a move is scored.`,
+  });
 }
 
 const TRACK_ORDER = ['mateIn1', 'mateIn2', 'fork', 'pin', 'hangingPiece'];
@@ -288,14 +287,7 @@ export default async function MethodologyPage() {
       keywords: tracks.map((track) => formatTrackLabel(track)),
       creator: { '@type': 'Organization', name: SITE_NAME },
     },
-    {
-      '@context': 'https://schema.org',
-      '@type': 'BreadcrumbList',
-      itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Home', item: toAbsoluteUrl('/') },
-        { '@type': 'ListItem', position: 2, name: 'Methodology', item: toAbsoluteUrl('/methodology') },
-      ],
-    },
+    breadcrumbList([{ name: 'Methodology', path: '/methodology' }]),
   ];
 
   return (

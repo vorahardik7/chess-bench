@@ -5,9 +5,14 @@ import { usePathname } from 'next/navigation';
 import { motion } from 'motion/react';
 
 const NAV = [
-  { href: '/', label: 'Explorer' },
-  { href: '/methodology', label: 'Methodology' },
+  { href: '/', label: 'Explorer', matches: ['/', '/leaderboard', '/puzzles'] },
+  { href: '/models', label: 'Models', matches: ['/models'] },
+  { href: '/methodology', label: 'Methodology', matches: ['/methodology'] },
 ] as const;
+
+function isCurrent(pathname: string, matches: readonly string[]) {
+  return matches.some((match) => (match === '/' ? pathname === '/' : pathname === match || pathname.startsWith(`${match}/`)));
+}
 
 /** Page switcher. Lives in the root layout, so it stays mounted and the pill slides between pages. */
 export default function SiteNav() {
@@ -16,7 +21,7 @@ export default function SiteNav() {
   return (
     <div className="relative flex items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface)] p-0.5">
       {NAV.map((item) => {
-        const current = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+        const current = isCurrent(pathname, item.matches);
         return (
           <Link
             key={item.href}

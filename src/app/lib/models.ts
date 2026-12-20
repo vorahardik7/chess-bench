@@ -29,3 +29,11 @@ export function countBaseModels(models: { id: string; name: string }[]): number 
   }
   return keys.size;
 }
+
+/** URL slug for a base model, e.g. "Gemini 4 Carbon" -> "gemini-4-carbon", "GPT-6.2 Sol" -> "gpt-6.2-sol". */
+export function familySlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9.]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useRef, useEffect, useCallback, useId } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback, useId, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronDown,
@@ -504,6 +504,17 @@ function RawOutput({ text, truncated }: { text: string; truncated: boolean }) {
 // ============================================================================
 // PUZZLES TAB
 // ============================================================================
+const subscribeToNothing = () => () => {};
+
+/** `?model=` and `?puzzle=` from the URL the page opened with; empty while server rendering. */
+function useDeepLink() {
+  const search = useSyncExternalStore(subscribeToNothing, () => window.location.search, () => '');
+  return useMemo(() => {
+    const params = new URLSearchParams(search);
+    return { model: params.get('model') ?? '', puzzle: params.get('puzzle') ?? '' };
+  }, [search]);
+}
+
 export default function PuzzlesTab({
   results,
 }: {
@@ -515,6 +526,7 @@ export default function PuzzlesTab({
   const [selectedPuzzleId, setSelectedPuzzleId] = useState<string>('');
   const [selectedModelId, setSelectedModelId] = useState<string>('');
   const [levelFilter, setLevelFilter] = useState<string>('all');
+  const deepLink = useDeepLink();
   const [loadedAttempts, setLoadedAttempts] = useState<Record<string, Record<string, PuzzleAttemptView>>>({});
 
   const puzzleIndexById = useMemo(() => {
@@ -555,9 +567,10 @@ export default function PuzzlesTab({
   }, [visiblePuzzles, levelFilter]);
 
   const activePuzzleId = useMemo(() => {
-    if (filteredPuzzles.length === 0) return selectedPuzzleId;
-    return filteredPuzzles.some((p) => p.id === selectedPuzzleId) ? selectedPuzzleId : filteredPuzzles[0].id;
-  }, [filteredPuzzles, selectedPuzzleId]);
+    const wanted = selectedPuzzleId || deepLink.puzzle;
+    if (filteredPuzzles.length === 0) return wanted;
+    return filteredPuzzles.some((p) => p.id === wanted) ? wanted : filteredPuzzles[0].id;
+  }, [filteredPuzzles, selectedPuzzleId, deepLink.puzzle]);
 
   const selectedPuzzle = useMemo(() => {
     return visiblePuzzles.find((p) => p.id === activePuzzleId);
@@ -636,11 +649,31 @@ export default function PuzzlesTab({
   };
 
   const activeModelId = useMemo(() => {
-    if (selectedModelId && modelOptions.some((option) => option.id === selectedModelId)) {
-      return selectedModelId;
+    const wanted = selectedModelId || deepLink.model;
+    if (wanted && modelOptions.some((option) => option.id === wanted)) {
+      return wanted;
     }
     return modelOptions[0]?.id ?? '';
-  }, [modelOptions, selectedModelId]);
+  }, [modelOptions, selectedModelId, deepLink.model]);
+
+  // A deep-linked puzzle may sit far down the list; bring it to the middle of the list, not the page.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!deepLink.puzzle || !list) return;
+    const row = list.querySelector<HTMLElement>(`[data-puzzle-id="${CSS.escape(deepLink.puzzle)}"]`);
+    if (!row) return;
+    const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    list.scrollTop += offset - list.clientHeight / 2 + row.offsetHeight / 2;
+  }, [deepLink.puzzle]);
+
+  // Once someone picks a puzzle or model, keep the URL pointing at it so the view can be shared.
+  useEffect(() => {
+    if (!selectedPuzzleId && !selectedModelId) return;
+    const url = new URL(window.location.href);
+    if (activeModelId) url.searchParams.set('model', activeModelId);
+    if (activePuzzleId) url.searchParams.set('puzzle', activePuzzleId);
+    window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+  }, [selectedPuzzleId, selectedModelId, activeModelId, activePuzzleId]);
 
   const selectedModel = useMemo<ModelView | undefined>(() => {
     return models.find((model) => model.id === activeModelId);

@@ -10,7 +10,24 @@ const nextConfig: NextConfig = {
     root: turbopackRoot,
   },
   async redirects() {
-    return [{ source: "/dataset", destination: "/methodology", permanent: true }];
+    return [
+      { source: "/dataset", destination: "/methodology", permanent: true },
+      // Leaderboard and puzzles used to be tabs on the home page.
+      { source: "/benchmark", destination: "/leaderboard", permanent: true },
+      { source: "/puzzle", destination: "/puzzles", permanent: true },
+      {
+        source: "/",
+        has: [{ type: "query", key: "tab", value: "(?:leaderboard|benchmark)" }],
+        destination: "/leaderboard",
+        permanent: true,
+      },
+      {
+        source: "/",
+        has: [{ type: "query", key: "tab", value: "(?:puzzles|puzzle)" }],
+        destination: "/puzzles",
+        permanent: true,
+      },
+    ];
   },
 };
 

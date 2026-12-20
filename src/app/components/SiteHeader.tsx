@@ -13,7 +13,7 @@ export default async function SiteHeader() {
   ];
 
   return (
-    <header className="mb-4 flex items-center justify-between gap-3">
+    <header className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-3">
       <div className="flex items-center gap-3 min-w-0">
         <Link href="/" className="flex items-center gap-3 min-w-0" aria-label="ChessBench home">
           <span
@@ -43,7 +43,7 @@ export default async function SiteHeader() {
             ))}
           </ul>
       </div>
-      <nav className="flex shrink-0 items-center gap-2" aria-label="Site">
+      <nav className="ml-auto flex shrink-0 items-center gap-2" aria-label="Site">
         <SiteNav />
         <a
           href="https://github.com/vorahardik7/chess-bench"

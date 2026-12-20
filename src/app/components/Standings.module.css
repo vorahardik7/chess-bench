@@ -234,3 +234,14 @@
   }
 
 }
+
+.name {
+  color: var(--text-primary);
+  text-decoration: underline transparent;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 150ms;
+}
+
+.name:hover {
+  text-decoration-color: var(--accent);
+}
