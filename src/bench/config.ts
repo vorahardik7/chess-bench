@@ -109,15 +109,15 @@ export type BenchmarkConfig = {
 
 const config: BenchmarkConfig = {
   apiProvider: "openrouter",
-  modelId: "google/gemini-4-neon",
-  variantId: "high",
-  modelName: "Gemini 4 Neon [high]",
-  reasoningEffort: "high",
+  modelId: "anthropic/claude-opus-5.6",
+  variantId: "medium",
+  modelName: "Claude Opus 5.6 [medium]",
+  reasoningEffort: "medium",
   maxTokens: 32768,
-  concurrency: 8,
-  requestsPerMinute: 12,
+  concurrency: 10,
+  requestsPerMinute: 40,
   requestTimeoutMs: 1800000,
-  providerOrder: ["google-ai-studio"],
+  providerOrder: ["anthropic"],
 };
 
 export default config;
