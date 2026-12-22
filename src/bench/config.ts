@@ -109,15 +109,15 @@ export type BenchmarkConfig = {
 
 const config: BenchmarkConfig = {
   apiProvider: "openrouter",
-  modelId: "anthropic/claude-opus-5.6",
-  variantId: "medium",
-  modelName: "Claude Opus 5.6 [medium]",
-  reasoningEffort: "medium",
+  modelId: "mistralai/mistral-5-nano",
+  variantId: "high",
+  modelName: "Mistral 5 Nano [high]",
+  reasoningEffort: "high",
   maxTokens: 32768,
   concurrency: 10,
   requestsPerMinute: 40,
   requestTimeoutMs: 1800000,
-  providerOrder: ["anthropic"],
+  providerOrder: ["mistral/zdr"],
 };
 
 export default config;

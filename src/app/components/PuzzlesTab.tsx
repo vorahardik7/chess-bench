@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useRef, useEffect, useCallback, useId, useSyncExternalStore } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback, useId, useSyncExternalStore, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ChevronDown,
@@ -461,6 +461,111 @@ function splitTurns(raw: string): { turn: string; text: string }[] | null {
     turns.push({ turn: parts[i], text: (parts[i + 1] ?? '').trim() });
   }
   return turns.length > 0 ? turns : null;
+}
+
+const REASONING_BOX = { background: 'var(--background)', boxShadow: 'inset 0 0 0 1px var(--border-subtle)' };
+
+/** Inline `**bold**` and `code` from a reasoning trace. Unmatched markers stay literal. */
+function renderReasoningInline(text: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const pattern = /\*\*([^*]+?)\*\*|`([^`]+)`/g;
+  let last = 0;
+  let key = 0;
+  for (const match of text.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    if (index > last) nodes.push(text.slice(last, index));
+    if (match[1] != null) {
+      nodes.push(
+        <strong key={key++} className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+          {match[1]}
+        </strong>,
+      );
+    } else {
+      nodes.push(
+        <code key={key++} className="rounded px-1 font-mono text-[11.5px]" style={{ color: 'var(--text-primary)', background: 'var(--surface-raised)' }}>
+          {match[2]}
+        </code>,
+      );
+    }
+    last = index + match[0].length;
+  }
+  if (last < text.length) nodes.push(text.slice(last));
+  return nodes;
+}
+
+function ReasoningBody({ text }: { text: string }) {
+  const blocks = text.trim().split(/\n{2,}/).filter(Boolean);
+  if (blocks.length === 0) return null;
+  return (
+    <div className="space-y-2.5">
+      {blocks.map((block, blockIndex) => {
+        const lines = block.split('\n');
+        return (
+          <div key={blockIndex} className="space-y-1">
+            {lines.map((line, lineIndex) => {
+              const heading = line.trim().match(/^\*\*([^*]+)\*\*$/);
+              if (heading) {
+                return (
+                  <div
+                    key={lineIndex}
+                    className="text-[12.5px] font-semibold leading-snug"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {heading[1]}
+                  </div>
+                );
+              }
+              const bullet = line.match(/^\s*[-*]\s+(.*)$/);
+              if (bullet && !line.trim().startsWith('**')) {
+                return (
+                  <div key={lineIndex} className="flex gap-2 text-[12.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    <span aria-hidden="true" style={{ color: 'var(--text-tertiary)' }}>•</span>
+                    <span className="min-w-0">{renderReasoningInline(bullet[1])}</span>
+                  </div>
+                );
+              }
+              return (
+                <p key={lineIndex} className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  {renderReasoningInline(line)}
+                </p>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Renders a stored reasoning trace: turn labels, markdown headings, and paragraph breaks. */
+function ReasoningTrace({ text }: { text: string }) {
+  const turns = splitTurns(text);
+  if (!turns) {
+    return (
+      <div className="custom-scrollbar mt-2 max-h-72 overflow-y-auto rounded-md px-3 py-2.5" style={REASONING_BOX}>
+        <ReasoningBody text={text} />
+      </div>
+    );
+  }
+  return (
+    <ol className="custom-scrollbar mt-2 max-h-72 overflow-y-auto rounded-md" style={REASONING_BOX}>
+      {turns.map(({ turn, text: body }, i) => (
+        <li
+          key={turn + i}
+          className="px-3 py-2.5"
+          style={{ borderTop: i > 0 ? '1px solid var(--border-subtle)' : undefined }}
+        >
+          <div
+            className="mb-1.5 inline-flex rounded px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em]"
+            style={{ background: 'var(--surface-raised)', color: 'var(--text-tertiary)', boxShadow: 'inset 0 0 0 1px var(--border-subtle)' }}
+          >
+            Turn {turn}
+          </div>
+          {body ? <ReasoningBody text={body} /> : <p className="text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>(empty)</p>}
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 function RawOutput({ text, truncated }: { text: string; truncated: boolean }) {
@@ -1289,9 +1394,13 @@ export default function PuzzlesTab({
                           </span>
                         </button>
                         {showThinking && (
-                          <pre className="custom-scrollbar mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded-md px-3 py-2 font-mono text-xs leading-relaxed" style={{ color: 'var(--text-tertiary)', background: 'var(--background)', boxShadow: 'inset 0 0 0 1px var(--border-subtle)' }}>
-                            {detail?.thinkingText ?? (detailLoadingKey === detailKey ? 'Loading…' : detailFailed ? 'Unavailable.' : '')}
-                          </pre>
+                          detail?.thinkingText ? (
+                            <ReasoningTrace text={detail.thinkingText} />
+                          ) : (
+                            <p className="mt-2 px-1 text-[12.5px]" style={{ color: 'var(--text-tertiary)' }}>
+                              {detailLoadingKey === detailKey ? 'Loading…' : detailFailed ? 'Unavailable.' : ''}
+                            </p>
+                          )
                         )}
                       </>
                     )}
