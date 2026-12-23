@@ -69,3 +69,18 @@ reply) are kept at git tag `bench-v1` and are not comparable with v2.
 - Prompt: `src/bench/prompt.ts`; parsing and grading: `src/bench/scoring.ts`
 
 `BENCH_API_PROVIDER`, `BENCH_MODEL_ID`, `BENCH_VARIANT_ID`, `BENCH_API_MODEL_ID`, `BENCH_MODEL_NAME`, and `BENCH_REASONING_EFFORT` env vars can still be used as fallbacks for scripting. `BENCH_CONCURRENCY`, `BENCH_RPM` and `BENCH_RETRIES` override the config for one run.
+
+## Valkyrie
+
+[`valkyrie/`](valkyrie/README.md) runs the benchmark on Vals AI's Valkyrie platform.
+
+## License
+
+The code in this repo is [MIT](LICENSE). Some things it uses have their own terms:
+
+- **Puzzles** come from the [Lichess puzzle database](https://database.lichess.org/#puzzles),
+  released under CC0.
+- **The website's chessboard** is [chessground](https://github.com/lichess-org/chessground),
+  licensed GPL-3.0-or-later. A built copy of the website includes it, so the GPL's terms apply
+  if you distribute one. The benchmark harness and the Valkyrie port don't use it.
+- **Company names and logos** belong to their owners and aren't covered by the MIT license.

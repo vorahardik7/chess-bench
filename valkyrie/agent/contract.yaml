@@ -1,0 +1,36 @@
+name: chessbench
+
+# The bundle is self-contained; it only needs the Node that ships in the task image.
+install_cmd: node --version
+
+run_cmd: >-
+  node "/bundle/chessbench/run.mjs" "{problem_statement_path}"
+  --task-id "{task_id}" --model "{model}" --reasoning-effort "{reasoning_effort}"
+  --max-tokens "{max_tokens}" --provider-order "{provider_order}"
+
+final_output: /logs/artifacts/attempt.json
+
+secrets:
+  OPENROUTER_API_KEY: OPENROUTER_API_KEY
+
+defaults:
+  model:
+    type: str
+    required: true
+    description: OpenRouter model id, for example openai/gpt-6.2-sol
+
+kwargs:
+  reasoning_effort:
+    type: str
+    required: true
+    description: Reasoning effort sent to the model (low, medium, high, ...). Part of the leaderboard variant.
+  max_tokens:
+    type: int
+    required: false
+    default: 32768
+    description: Output cap per move, reasoning included. Keep at 32768 to compare with published results.
+  provider_order:
+    type: str
+    required: false
+    default: auto
+    description: Comma-separated OpenRouter provider slugs. "auto" uses the model maker's own endpoint.

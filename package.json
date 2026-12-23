@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "bench:fetch-puzzles": "node --import tsx src/bench/fetch-puzzles.ts",
-    "bench:run": "node --import tsx src/bench/run-benchmark.ts"
+    "bench:run": "node --import tsx src/bench/run-benchmark.ts",
+    "valkyrie:build": "node --import tsx valkyrie/build.mts",
+    "valkyrie:export": "node --import tsx valkyrie/submission/export.mts"
   },
   "dependencies": {
     "@lichess-org/chessground": "^10.5.0",
