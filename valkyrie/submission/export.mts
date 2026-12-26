@@ -58,6 +58,8 @@ function valsKey(modelId: string) {
   if (maker === "anthropic") return `anthropic/${name.replace(/\./g, "-")}`;
   if (maker === "x-ai") return `grok/${name}`;
   if (maker === "moonshotai") return `kimi/${name}`;
+  // NVIDIA's id for the open weights of Mistral Large 4 (1T parameters, 52B active), not a "4.1".
+  if (maker === "mistralai") return `mistralai/${name.replace("mistral-large-4-1t-a52b", "mistral-large-4-oss")}`;
   return `${maker}/${name}`;
 }
 
