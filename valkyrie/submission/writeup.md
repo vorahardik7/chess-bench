@@ -41,7 +41,7 @@ Each reasoning effort is a separate entry. Temperature is left at the provider's
 - The strongest models are close to the ceiling. The best run solved 98% of the puzzles, and 7 of the 65 runs solved at least 90%, so this set separates mid-range models better than the very best ones.
 - The puzzles and their solutions are public, so a model may have seen some of them in training.
 - The token limit affected some models much more than others. Replies were cut off on 53 and 46 puzzles for Nemotron 3 Ultra (high and medium effort), and on 50 and 18 for Mistral 5 Nano (high and low effort). Their scores partly reflect that limit.
-- Eight puzzles got no answer because of API failures and count as misses: six for Mistral Large 4.1 and one each for Kimi K3.1 Pro at medium and high effort.
+- Eight puzzles got no answer because of API failures and count as misses: six for Mistral Large 4 (tested only at low effort) and one each for Kimi K3.1 Pro at medium and high effort.
 
 ## Code and data
 
