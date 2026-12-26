@@ -100,20 +100,34 @@ for (const dir of readdirSync(RESULTS)) {
 const catalog: { models: { key: string }[] } = await (await fetch(`${DESIGNER}/models.json`)).json();
 const listed = new Set(catalog.models.map((m) => m.key));
 
+/**
+ * An effort Vals doesn't list goes under the listed base model if it is the only effort we ran.
+ * With several, each keeps its own key and is declared under `models`, as Designer's docs ask:
+ * the leaderboard shows only the model's name, so the effort has to be in it.
+ */
+const baseOf = (key: string) => key.replace(/-(low|medium|high)$/, "");
+const keys = [...latest.keys()].map(valsKey);
+function submissionKey(modelId: string) {
+  const key = valsKey(modelId);
+  const base = baseOf(key);
+  const only = keys.filter((other) => baseOf(other) === base).length === 1;
+  return !listed.has(key) && listed.has(base) && only ? base : key;
+}
+
 const tasks: Record<string, Record<string, ReturnType<typeof score>>> = { overall: {} };
 for (const { key } of Object.values(TASKS)) tasks[key] = {};
 const models: Record<string, { label: string; company: string; open_source?: boolean }> = {};
 
 for (const run of latest.values()) {
-  const key = valsKey(run.modelId);
+  const key = submissionKey(run.modelId);
   const maker = key.split("/")[0];
   tasks.overall[key] = score(run, run.attempts);
   for (const [track, task] of Object.entries(TASKS)) {
     tasks[task.key][key] = score(run, run.attempts.filter((a) => a.track === track));
   }
   if (!listed.has(key)) {
-    // "Claude Opus 5.6 [high]" -> "Claude Opus 5.6 (High)", the style of vals.ai's own labels.
-    const label = run.modelName.replace(/\s*\[(\w)(\w*)\]$/, (_, first, rest) => ` (${first.toUpperCase()}${rest})`);
+    // "Claude Opus 5.6 [high]" -> "Claude Opus 5.6 High". Designer's docs ask for no parentheses.
+    const label = run.modelName.replace(/\s*\[(\w)(\w*)\]$/, (_, first, rest) => ` ${first.toUpperCase()}${rest}`);
     models[key] = { label, company: COMPANY[maker], ...(maker in OPEN_WEIGHTS ? { open_source: OPEN_WEIGHTS[maker] } : {}) };
   }
 }
@@ -148,34 +162,20 @@ async function validate(): Promise<{ ok: boolean; errors: Problem[] }> {
   return response.json();
 }
 
-let verdict = await validate();
-
-// Designer refuses to declare "<model>-<effort>" when it lists <model> but not that effort. Until
-// Vals adds those keys, show the highest effort under <model> (unless another effort of it is
-// already listed) and leave the others out.
-const EFFORTS = ["low", "medium", "high"];
-const effortRank = (key: string) => EFFORTS.indexOf(key.split("-").at(-1)!);
-const refused = verdict.errors.flatMap((e) => (e.fix?.kind === "switch" ? [e.fix] : []));
-const refusedKeys = new Set(refused.map((f) => f.from));
-for (const { from, to } of refused.sort((a, b) => effortRank(b.from) - effortRank(a.from))) {
-  const taken = Object.keys(tasks.overall).some(
-    (key) => key === to || (EFFORTS.some((effort) => key === `${to}-${effort}`) && !refusedKeys.has(key))
-  );
-  for (const scores of Object.values(tasks)) {
-    if (!taken) scores[to] = scores[from];
-    delete scores[from];
-  }
-  delete models[from];
-  console.log(taken ? `Left out ${from}` : `Listed ${from} as ${to}`);
-}
-if (refused.length > 0) {
-  console.log(`Ask Vals to add these keys to models.json, then export again:\n  ${[...refusedKeys].sort().join("\n  ")}`);
-  verdict = await validate();
-}
+const verdict = await validate();
+// Declared efforts of a listed model are flagged as lookalikes. That is expected: confirm
+// "It's a different model" for each one in the Designer editor.
+const isLookalike = (e: Problem) => e.fix?.kind === "switch" && e.fix.from in models && baseOf(e.fix.from) === e.fix.to;
+const lookalikes = verdict.errors.filter(isLookalike);
+const problems = verdict.errors.filter((e) => !isLookalike(e));
+const passed = verdict.ok || (lookalikes.length > 0 && problems.length === 0);
 
 mkdirSync(OUT, { recursive: true });
 writeFileSync(path.join(OUT, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
 writeFileSync(path.join(OUT, "writeup.md"), writeup);
 console.log(`Exported ${Object.keys(tasks.overall).length} of ${latest.size} runs to ${path.relative(ROOT, OUT)}/`);
-console.log("Designer validator:", verdict.ok ? "ok" : JSON.stringify(verdict.errors, null, 2));
-if (!verdict.ok) process.exitCode = 1;
+if (lookalikes.length > 0) {
+  console.log(`Confirm "It's a different model" in Designer for:\n  ${lookalikes.map((e) => e.fix!.from).join("\n  ")}`);
+}
+console.log("Designer validator:", passed ? "ok" : JSON.stringify(problems, null, 2));
+if (!passed) process.exitCode = 1;
