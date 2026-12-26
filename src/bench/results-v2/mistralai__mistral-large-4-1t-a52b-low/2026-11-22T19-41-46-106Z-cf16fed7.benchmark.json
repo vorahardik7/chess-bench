@@ -3,7 +3,7 @@
   "runId": "2026-11-22T19-41-46-106Z-cf16fed7",
   "datasetId": "lichess-089f2c83df37",
   "modelId": "mistralai/mistral-large-4-1t-a52b-low",
-  "modelName": "Mistral Large 4.1 [low]",
+  "modelName": "Mistral Large 4 [low]",
   "benchmarkLabel": null,
   "provider": "nvidia",
   "promptFile": "src/bench/prompt.ts",
