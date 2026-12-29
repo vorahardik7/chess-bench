@@ -109,15 +109,15 @@ export type BenchmarkConfig = {
 
 const config: BenchmarkConfig = {
   apiProvider: "openrouter",
-  modelId: "mistralai/mistral-5-nano",
+  modelId: "google/gemini-helium",
   variantId: "high",
-  modelName: "Mistral 5 Nano [high]",
+  modelName: "Gemini Helium [high]",
   reasoningEffort: "high",
   maxTokens: 32768,
   concurrency: 10,
   requestsPerMinute: 40,
   requestTimeoutMs: 1800000,
-  providerOrder: ["mistral/zdr"],
+  providerOrder: ["google-ai-studio/flex"],
 };
 
 export default config;
